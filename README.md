@@ -8,7 +8,7 @@ turns every request and commitment into a tracked item, prepares reply drafts fo
 to review, and reminds you of what is late. Everything it remembers lives on your own computer, in one
 database file (SQLite) with a few plain files beside it.
 
-Version 1.8.1, 2026-11-26. What changed and why: `CHANGELOG.md`.
+Version 1.8.2, 2026-11-29. What changed and why: `CHANGELOG.md`.
 
 ## What you get
 
@@ -212,6 +212,9 @@ Run each from the repository root:
   its owner kept, a changed core program, a run writing, an upgrade stopped half way, a second
   apply, undo, and apply again (55 checks; the upgrade part needs
   the git history).
+- `python3 tests/test_release_1_8_2.py`: what the owner sends from the panel opens items the run must handle
+  before it ends, drafts are looked up and carry their link, files named in items, the register of Drive
+  copies, and the upgrade of a real 1.8.1 installation with its undo.
 - `python3 tests/test_release_1_8.py`: the guards of 1.8 (duplicate story lines, bulk checks,
   for-information items, missed runs, unclassified sources, rule decisions without their file,
   unreadable sources), the panel's data and its apply (each action, refusals, a batch applied

@@ -1,5 +1,55 @@
 # Changelog
 
+## 1.8.2 (2026-11-29)
+
+### Why this release exists
+
+On 29 November 2026 the first owner sent 24 instructions from the panel in one afternoon. The run reported all of
+them done. Four were not: an invitation he had asked to be sent was not sent; a minutes email he asked for was left
+"for the next run"; a question he asked was answered as a different question; and an answer he gave by its option
+letter, whose option asked for three pieces of work, was recorded as a decision and closed. A search of every batch
+since the panel started found two older answers closed the same way ("give me the link", "make a report only"). The
+same afternoon the page asked him whether he had sent drafts that the run could have looked up, and showed a draft
+with no way to open it, so he concluded it did not exist.
+
+A rule already asked the run to read every answer and open an item for what it asked. It was a sentence, and a busy
+run skipped it. His answer to the fix was: "Did you prevent them from happening again?" So the guard is now in the
+program, as in 1.8.
+
+It also publishes two changes that ran as a trial in that installation since 27 November, so the installation is a
+published release again: every remark on the panel is optional, and a file named in an item shows where it is.
+
+### What changed
+
+- `mrun.py apply-panel`: every answer to a question, and every remark the owner typed beside done, strike, not
+  needed, seen, note, postpone, sent as is or discarded, opens an item held by Marionette, next check today, quoting
+  the owner's words. An answer's item carries the question, so an option letter is read as the whole option. Opened
+  once, also when a batch is applied again; the line's result names it (`follow_up`).
+- `mrun.py gate` and `run-end`: the end-of-run check names every item the panel gave to Marionette in this run (a
+  delegation, instructions, an answer, a remark) on which the run recorded nothing afterwards, and a scheduled run
+  cannot end while one is left. Recording what was done, or what remains and why, is what frees it.
+- Drafts: `draft --link` keeps the link the mail tool returned; `draft-check` records that a run looked a waiting
+  draft up in its channel and found it still there; the end-of-run check names every waiting draft the run did not
+  look up; `panel-data` gives each draft its link and the time and result of the check. New permission line: draft,
+  check (Claude and the program, never in the owner's name).
+- `panel.html`: a draft shows "Open the draft" and what the last run found, and says the two buttons are only for
+  correcting it. Every remark is optional. A file named in an item shows its path with a copy button, and its Drive
+  copy when one exists.
+- `mrun.py panel-data`: each item lists the files named in it with their path on the computer and their Drive copy.
+  New program `drive_files.py`: which named files have no Drive copy yet, and the register of copies.
+- `SKILL.md`: a scheduled run applies an upgrade only where the owner's manual allows it; otherwise it describes
+  the upgrade in its message and waits. The auditor checks for changed programs with the published copy, never with
+  the installed one. After an upgrade that changed the page, the page is published again to the same link.
+- `upgrade.py`: the hashes of 1.8.1, and of the trial files, so both are replaced like any published copy.
+  `upgrades/1.8.2.md`: the rules proposed for the owner's manual.
+
+### Upgrading
+
+Replace the skill folder. `upgrade.py --check` shows what would change; `--apply` adds two permission lines and
+changes nothing else in the data. Publish the new `panel.html` to the panel's link. Items the panel closed before
+the upgrade are not reopened: read the applied batches of the page once and act on any answer or remark that was
+closed without being done.
+
 ## 1.8.1 (2026-11-26)
 
 ### Why this release exists

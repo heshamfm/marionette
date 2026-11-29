@@ -79,6 +79,7 @@ ACTION_AR = {
     'confirm_values': 'تأكيد قيم وضعها Claude استنتاجًا',
     'start_work': 'بدء العمل على المشكلة', 'resolve': 'حل المشكلة', 'append': 'إضافة نص إلى المشكلة',
     'retract_evidence': 'سحب سطر قصة مكرر دون حذفه',
+    'check': 'فحص المسودة في قناتها: ما زالت تنتظر',
 }
 
 U, C, P = 'user', 'claude', 'program'
@@ -149,6 +150,7 @@ A(R('reminder', 'cancel', [U], ('scheduled', 'shown'), to='cancelled'))
 # Draft
 A(R('draft', 'create', [C], to='ready', evidence_for=()))
 A(R('draft', 'edit', [U, C], ('ready',)))
+A(R('draft', 'check', [C, P], ('ready',), evidence_for=()))   # 1.8.2: looked up in its channel, still unsent
 A(R('draft', 'send', [U, C], ('ready',), to='sent_as_is', evidence_for=()))
 A(R('draft', 'mark_sent_as_is', [C, P], ('ready',), to='sent_as_is', evidence_for=()))
 A(R('draft', 'mark_sent_edited', [C, P], ('ready',), to='sent_edited', evidence_for=()))

@@ -53,6 +53,9 @@ Usage (DB defaults to $MARIONETTE_DB, else ../db/marionette.db beside this progr
   mrun.py panel-data --out FILE [--message F] [--gate-file F] [--jobs F]   what the panel page shows
   mrun.py apply-panel --run ID --file BATCHES --out RESULTS  apply what the owner submitted on the panel
   mrun.py act --run ID --item I --action retract_evidence --params '{"evidence_id": N, "reason": "..."}'
+ 1.8.2
+  mrun.py draft ... [--link URL]                             the link the mail tool gave for the draft
+  mrun.py draft-check --run ID --item DRAFT [--link URL]     looked up in its channel: still there, unsent
  WHO is "me", a party number, or an email address of a recorded party.
 """
 import argparse
@@ -116,8 +119,16 @@ TEXT = {
   'tag_custom': '[your instructions] ',
   'a_done': 'done', 'a_strike': 'struck out, will not do it', 'a_seen': 'seen', 'a_sent_as_is': 'sent as is',
   'a_discarded': 'discarded', 'a_postpone': 'postponed', 'a_answer': 'agreed with the recommendation',
-  'a_take_back': 'taken back',
+  'a_take_back': 'taken back', 'a_not_needed': 'ended another way', 'a_hand_over': 'handed over',
+  'a_note': 'note', 'a_delegate_full': 'Marionette decides and does it',
+  'a_delegate_ask': 'Marionette prepares it and comes back', 'a_custom': 'custom instructions',
   'unmarked': 'Spam the rules cover that could not be marked ({n}): try marking it again now, and name it first in the message with why it failed:',
+  'tag_answer': '[your answer] ', 'tag_remark': '[your remark] ',
+  'fu_answer': 'The owner answered this question on the panel. Answer: {a}. Words typed with it: {r}. Read the answer as the full text of the option it names, and do every action that option and the typed words ask for. Record what was done with its proof (draft, event, file, item). If it was a decision that asks for nothing, complete this item saying so.',
+  'fu_remark': 'The owner pressed "{a}" on the panel and typed: {r}. Do what these words ask, and record what was done with its proof. If they ask for nothing, complete this item saying so.',
+  'fu_none': 'nothing typed',
+  'panel_left': 'Item {i} came from the panel in this run and nothing was recorded on it afterwards. Do it now, or record on it what was done and what remains: {t}',
+  'draft_unchecked': 'Draft {i} waits for the owner and this run did not look it up in its channel. Look, then record what was found (draft-check when it is still there, mark_sent_as_is or mark_sent_edited when it was sent): {t}',
  },
  'ar': {
   'you': 'أنت', 'open': 'مفتوح', 'waiting': 'بانتظار رد الآخرين', 'not_needed': 'أُغلق دون إجراء',
@@ -162,7 +173,15 @@ TEXT = {
   'tag_delegate_full': '[فوّضتَه كاملًا] ', 'tag_delegate_ask': '[فوّضتَه مع الرجوع إليك] ', 'tag_custom': '[تعليماتك] ',
   'a_done': 'أُنجز', 'a_strike': 'اشطبه: لن أعمل عليه', 'a_seen': 'اطّلعتُ عليه', 'a_sent_as_is': 'أرسلتُها كما هي',
   'a_discarded': 'تخلّصتُ منها', 'a_postpone': 'أجِّل', 'a_answer': 'موافق على المقترح', 'a_take_back': 'أسترجعه لنفسي',
+  'a_not_needed': 'انتهى من طريق آخر', 'a_hand_over': 'سلِّمه لشخص', 'a_note': 'ملاحظة',
+  'a_delegate_full': 'ماريونيت يقرر وينفّذ', 'a_delegate_ask': 'ماريونيت يحضّره ويرجع إليّ', 'a_custom': 'تعليمات خاصة',
   'unmarked': 'مزعج لم أستطع تعليمه ({n}): أعد محاولة التعليم الآن، واذكره أول الرسالة مع سبب التعذر:',
+  'tag_answer': '[إجابتك] ', 'tag_remark': '[ملاحظتك] ',
+  'fu_answer': 'أجاب صاحب النظام عن هذا السؤال في اللوحة. الإجابة: {a}. ما كتبه معها: {r}. اقرأ الإجابة بنص الخيار الذي تسميه كاملًا، ونفّذ كل عمل يطلبه ذلك الخيار وما كتبه. سجّل ما نُفذ مع دليله (مسودة، موعد، ملف، بند). وإن كانت قرارًا لا يطلب شيئًا فأنجز هذا البند وقل ذلك.',
+  'fu_remark': 'ضغط صاحب النظام «{a}» في اللوحة وكتب: {r}. نفّذ ما تطلبه هذه الكلمات، وسجّل ما نُفذ مع دليله. وإن كانت لا تطلب شيئًا فأنجز هذا البند وقل ذلك.',
+  'fu_none': 'لم يكتب شيئًا',
+  'panel_left': 'البند {i} جاء من اللوحة في هذا التشغيل ولم يُسجَّل عليه شيء بعدها. نفّذه الآن، أو سجّل عليه ما نُفذ وما بقي: {t}',
+  'draft_unchecked': 'المسودة {i} تنتظر صاحب النظام ولم يبحث عنها هذا التشغيل في قناتها. ابحث، ثم سجّل ما وُجد (draft-check إن كانت ما زالت موجودة، وmark_sent_as_is أو mark_sent_edited إن أُرسلت): {t}',
  },
 }
 
@@ -616,6 +635,12 @@ class Run:
         for x in undated:
             bad.append(self.t('undated_item', i=x['id'], t=x['title'][:90]))
         start = r['started'][:16]
+        # 1.8.2: what the owner sent from the panel in this run is acted on in this run, and a waiting draft is looked
+        # up in its channel before the owner is shown it
+        for x in self.panel_left(run):
+            bad.append(self.t('panel_left', i=x['id'], t=x['title'][:90]))
+        for x in self.drafts_unchecked(run):
+            bad.append(self.t('draft_unchecked', i=x['id'], t=x['title'][:90]))
         # 1.8: a for-information item is closed once told; a source left unclassified by an earlier run; a rule
         # decision that does not name its file; sources read in part and parked. Like every 1.8 guard they judge only
         # what was recorded since the guard started (meta unclassified_guard_since), never what came before it
@@ -691,7 +716,9 @@ class Run:
         'discarded': 'abandon', 'note': 'add_evidence', 'delegate_full': 'hand_over', 'delegate_ask': 'hand_over',
         'custom': 'hand_over', 'take_back': 'hand_over',
     }
-    OPTIONAL_REASON = ('done', 'strike', 'seen', 'sent_as_is', 'discarded', 'postpone', 'answer', 'take_back')
+    # 1.8.2 (the first owner, 2026-11-27): the remark is optional for every action; a later release may make one or two required
+    OPTIONAL_REASON = ('done', 'strike', 'seen', 'sent_as_is', 'discarded', 'postpone', 'answer', 'take_back',
+                       'not_needed', 'hand_over', 'note', 'delegate_full', 'delegate_ask', 'custom')
     TAGS = ('delegate_full', 'delegate_ask', 'custom')
 
     CHAT_WORDS = ('whatsapp', 'telegram', 'signal', 'slack', 'teams', 'chat', 'واتساب')
@@ -723,7 +750,7 @@ class Run:
 
     def strip_tag(self, title):
         for lang in TEXT.values():
-            for k in ('tag_delegate_full', 'tag_delegate_ask', 'tag_custom'):
+            for k in ('tag_delegate_full', 'tag_delegate_ask', 'tag_custom', 'tag_answer', 'tag_remark'):
                 if title.startswith(lang[k]):
                     return title[len(lang[k]):]
         return title
@@ -739,6 +766,64 @@ class Run:
             return 'https://mail.google.com/mail/u/0/#all/' + r['external_id']
         return None
 
+    FILE_RE = re.compile(r'[^\s/\\\'"«»()،؛:,]+\.(?:docx|xlsx|pptx|pdf|md|csv|tsv|txt|json|html|mp4|m4a|png|jpg)\b', re.I)
+    SKIP_DIRS = {'node_modules', '.git', '__pycache__', '_nm', 'db'}
+    INTERNAL_FILES = {'index.tsv', 'drafts.tsv', 'questions.md', 'disposition.tsv', 'state.json', 'runs.log'}
+
+    def file_index(self):
+        """1.8.2: name -> paths of every file in the connected folder (the followup folder's grandparent), once per
+        process, so the panel can show where a file named in an item lives."""
+        if getattr(self, '_fidx', None) is not None:
+            return self._fidx
+        root = os.path.abspath(os.path.join(os.getcwd(), '..', '..'))
+        idx = {}
+        for dp, dns, fns in os.walk(root):
+            dns[:] = [d for d in dns if d not in self.SKIP_DIRS and not d.startswith('.')]
+            for f in fns:
+                idx.setdefault(f, []).append(os.path.relpath(os.path.join(dp, f), root))
+        self._fidx, self._froot = idx, root
+        return idx
+
+    def computer_root(self):
+        try:
+            return json.load(open('state.json', encoding='utf-8')).get('computer_root') or ''
+        except Exception:
+            return ''
+
+    def drive_map(self):
+        """1.8.2: the newest Google Drive copy of each file, from data/drive_files.tsv."""
+        if getattr(self, '_dmap', None) is None:
+            m = {}
+            try:
+                for ln in open('data/drive_files.tsv', encoding='utf-8'):
+                    p = ln.rstrip('\n').split('\t')
+                    if len(p) >= 5 and p[0] != 'uploaded' and p[4].startswith('https://'):
+                        m[p[1]] = {'url': p[4], 'uploaded': p[0], 'sha256': p[2]}
+            except FileNotFoundError:
+                pass
+            self._dmap = m
+        return self._dmap
+
+    def item_files(self, text):
+        """1.8.2 (the first owner, 2026-11-27: a file named on the panel with no way to find it): each file name in the text,
+        with its full path on the computer, so the page can show it and copy it."""
+        out, seen = [], set()
+        idx, base = self.file_index(), self.computer_root()
+        for m in self.FILE_RE.finditer(text or ''):
+            name = m.group(0)
+            if name in seen or name in self.INTERNAL_FILES:
+                continue
+            seen.add(name)
+            paths = [x for x in idx.get(name, []) if not any(k in '/' + x for k in ('/archive/', '/old_files_before_db'))]
+            dmap = self.drive_map()
+            for rel in paths[:2]:
+                d = dmap.get(rel) or {}
+                out.append({'name': name, 'rel': rel, 'path': (base.rstrip('/') + '/' + rel) if base else rel,
+                            'url': d.get('url'), 'copied': d.get('uploaded')})
+            if not paths:
+                out.append({'name': name, 'path': None})
+        return out[:6]
+
     def panel_item(self, r, late):
         d = json.loads(r['details'])
         try:
@@ -750,6 +835,7 @@ class Run:
                 'status': r['status'], 'due': r['due'], 'next_check': r['next_check'], 'age_days': age,
                 'holder': self.name(r['holder_id']).strip() or '-', 'late': late.get(r['id']),
                 'last': self.last_event(r['id'])[:300], 'link': self.item_link(r['id']),
+                'files': self.item_files(r['title'] + ' ' + (r['details'] or '') + ' ' + self.last_event(r['id'])),
                 'question': d.get('question'), 'options': d.get('options'), 'recommendation': d.get('recommendation')}
 
     def panel_data(self, run_message=None, gate_file=None, jobs=None):
@@ -774,7 +860,9 @@ class Run:
             dd = json.loads(d['details'])
             out['drafts'].append({'id': d['id'], 'title': d['title'], 'created': d['created_at'][:16],
                                   'to': dd.get('recipients'), 'subject': dd.get('subject'),
-                                  'text': (dd.get('text') or '')[:4000], 'serves': dd.get('serves')})
+                                  'text': (dd.get('text') or '')[:4000], 'serves': dd.get('serves'),
+                                  'link': dd.get('link') if str(dd.get('link') or '').startswith('https://') else None,
+                                  'checked_at': dd.get('checked_at'), 'checked_state': dd.get('checked_state')})
         if gate_file and os.path.exists(gate_file):
             out['gate'] = [x for x in open(gate_file, encoding='utf-8').read().splitlines() if x.strip()][:80]
         return out
@@ -812,12 +900,13 @@ class Run:
     def apply_panel_line(self, run, sid, ln):
         item, act, reason = ln.get('item'), ln.get('action'), str(ln.get('reason') or '').strip()
         base = {'item': item, 'action': act}
+        typed = reason if len(reason) >= 3 else ''
         try:
             if act not in self.PANEL_ACTIONS:
                 raise mdb.Refused(f'unknown action "{act}"')
             tid = int(item)
             if len(reason) < 3:
-                if act in self.OPTIONAL_REASON and not (act == 'answer' and not ln.get('accepted')):
+                if act in self.OPTIONAL_REASON:
                     reason = self.t('panel_said', a=self.t('a_' + act)) + (
                         f" ({ln.get('date')})" if act == 'postpone' and ln.get('date') else '') + (
                         f" ({ln.get('answer')})" if act == 'answer' else '')
@@ -832,7 +921,7 @@ class Run:
                 ty = self.one('SELECT t.type, t.title, f.due, f.status, f.details FROM thing t JOIN followup f '
                               'ON f.thing_id=t.id WHERE t.id=?', (tid,))
             if self.one("SELECT 1 FROM evidence WHERE thing_id=? AND source_id=? AND quote=?", (tid, sid, reason)):
-                return {**base, 'ok': True, 'already': True}
+                return {**base, 'ok': True, 'already': True, **self.follow_up(run, sid, tid, act, ln, typed, reason, ty)}
             door_act, p = self.PANEL_ACTIONS[act], {}
             if act in ('done', 'not_needed', 'strike') and ty['type'] == 'for_info':
                 door_act = 'mark_seen'        # a for-information item is closed by marking it seen
@@ -864,11 +953,99 @@ class Run:
             elif act == 'discarded':
                 p = {'reason': reason}
             self.do(door_act, 'user', tid, params=p, evidence={'source': sid, 'quote': reason}, run=run)
-            return {**base, 'ok': True}
+            return {**base, 'ok': True, **self.follow_up(run, sid, tid, act, ln, typed, reason, ty)}
         except mdb.Refused as e:
             return {**base, 'ok': False, 'error': str(e)}
         except (ValueError, TypeError, KeyError) as e:
             return {**base, 'ok': False, 'error': f'bad line: {e}'}
+
+    # 1.8.2: the buttons that close or keep an item without giving it to anyone. Words typed with one of them may ask
+    # for something; an answer to a question always may (an option letter stands for the whole option).
+    FOLLOW_REMARK = ('done', 'not_needed', 'strike', 'seen', 'note', 'postpone', 'sent_as_is', 'discarded')
+
+    def follow_up(self, run, sid, tid, act, ln, typed, quote, ty):
+        """1.8.2: an answer, or words typed beside a button, never end in a closed item alone. They open an item held
+        by Marionette, due today, that the run must act on: the end-of-run check names it and a scheduled run cannot
+        end while it is untouched. Opened once per line, also when the batch is applied again."""
+        try:
+            if act == 'answer':
+                kind = 'answer'
+            elif act in self.FOLLOW_REMARK and typed:
+                kind = 'remark'
+            else:
+                return {}
+            old = self.one("SELECT f.thing_id FROM followup f JOIN evidence e ON e.thing_id=f.thing_id WHERE "
+                           "e.source_id=? AND json_extract(f.details,'$.follows')=?", (sid, tid))
+            if old:
+                return {'follow_up': old[0]}
+            mar = self.marionette_party()
+            if mar < 0:
+                raise mdb.Refused('this installation has no Marionette party (meta marionette_party_id)')
+            d = json.loads(ty['details'] or '{}')
+            title = self.strip_tag(ty['title'])
+            for lang in TEXT.values():
+                for k in ('q_title', 'd_title'):
+                    if title.startswith(lang[k]):
+                        title = title[len(lang[k]):]
+            if kind == 'answer':
+                text = self.t('fu_answer', a=str(ln.get('answer') or typed or quote), r=typed or self.t('fu_none'))
+            else:
+                text = self.t('fu_remark', a=self.t('a_' + act), r=typed)
+            det = {'text': text, 'follows': tid, 'follow_kind': kind, 'panel_action': act}
+            if d.get('question'):
+                det['about_question'] = str(d['question'])[:3000]
+            ev = {'source': sid, 'quote': quote}
+            res = self.do('create', 'claude', type='commitment', run=run, evidence=ev,
+                          params={'title': self.t('tag_' + kind) + title[:110], 'holder': mar, 'promised_by': mar,
+                                  'details': det, 'due': None, 'next_check': self.now()[:10]})
+            try:
+                self.do('link', 'claude', res['id'], params={'to_id': tid, 'role': 'about'}, evidence=ev, run=run)
+            except mdb.Refused:
+                pass
+            return {'follow_up': res['id']}
+        except mdb.Refused as e:
+            return {'follow_up_error': str(e)}
+
+    def panel_left(self, run):
+        """1.8.2: items the panel gave to Marionette in this run (a delegation, instructions, an answer, a remark)
+        that are still with Marionette and on which the run recorded nothing after the panel line."""
+        mar, out = self.marionette_party(), []
+        for r in self.items():
+            if r['holder_id'] != mar:
+                continue
+            follows = json.loads(r['details'] or '{}').get('follows') is not None
+            rows = self.q('SELECT id, actor, action FROM audit WHERE thing_id=? AND run_id=? ORDER BY id',
+                          (r['id'], run))
+            if follows:
+                born = any(a['action'] == 'create' for a in rows)
+                base = max([a['id'] for a in rows if a['action'] in ('create', 'link')] or [0])
+            else:
+                born = any(a['actor'] == 'user' for a in rows)
+                base = max([a['id'] for a in rows if a['actor'] == 'user'] or [0])
+            if not born:
+                continue
+            if not any(a['actor'] == 'claude' and a['id'] > base and not (follows and a['action'] in ('create', 'link'))
+                       for a in rows):
+                out.append({'id': r['id'], 'title': r['title']})
+        return out
+
+    def drafts_unchecked(self, run):
+        """1.8.2: drafts waiting for the owner, made before this run, that this run did not look up in their
+        channel. A draft the run recorded as sent or abandoned is no longer waiting, so it is not listed; one that
+        cannot be seen (a chat with unread messages is never opened) gets a story line saying so."""
+        start = self.one('SELECT started FROM run WHERE thing_id=?', (run,))[0]
+        out = []
+        for d in self.q("SELECT t.id, t.title FROM followup f JOIN thing t ON t.id=f.thing_id WHERE t.type='draft' "
+                        "AND f.status='ready' AND t.created_at<? ORDER BY t.id", (start,)):
+            if not self.touched_in_run(d['id'], run):   # a check, a fate, or a story line saying why it could not be seen
+                out.append({'id': d['id'], 'title': d['title']})
+        return out
+
+    def draft_check(self, run, item, link=None):
+        """1.8.2: the run looked the waiting draft up in its channel (the mail tool's drafts and sent mail, the
+        chat) and it is still there, unsent. A draft found sent or gone is recorded with act instead."""
+        p = {'link': link} if link else {}
+        return self.do('check', 'claude', self.resolve_item(item), params=p, run=run)
 
     @staticmethod
     def write_json(path, obj):
@@ -979,6 +1156,12 @@ class Run:
                 raise mdb.Refused('sources read more than 48 hours ago still have no verdict and no recorded reason; '
                                   'read each in full and give its verdict, or record why it cannot be read: '
                                   + '; '.join(f"{x['id']} {x['title'][:60]}" for x in old[:15]))
+            left = self.panel_left(run)
+            if left:
+                raise mdb.Refused('the owner sent these from the panel in this run and nothing was recorded on them '
+                                  'afterwards; do each one now, or record on it (story or act) what was done and what '
+                                  'remains, then end the run: '
+                                  + '; '.join(f"{x['id']} {x['title'][:60]}" for x in left[:15]))
         p = {'failed': bool(failed)}
         if summary:
             p['summary'] = summary
@@ -1105,7 +1288,7 @@ class Run:
                        evidence=self.ev(source, quote), run=run)
 
     def draft(self, run, item, channel, kind, recipients, text, replies_to=None, cc=None, subject=None,
-              mail_draft_id=None):
+              mail_draft_id=None, link=None):
         tid = self.resolve_item(item)
         exists = self.one("SELECT t.id FROM followup f JOIN thing t ON t.id=f.thing_id WHERE t.type='draft' "
                           "AND f.status='ready' AND json_extract(f.details,'$.serves')=?", (tid,))
@@ -1117,6 +1300,10 @@ class Run:
         for k, v in (('replies_to', replies_to), ('cc', cc), ('subject', subject), ('mail_draft_id', mail_draft_id)):
             if v:
                 d[k] = v
+        if link:   # 1.8.2: the link the mail tool gave for the draft, so the owner opens it from the panel
+            if not str(link).startswith('https://'):
+                raise mdb.Refused('--link is the https link the mail tool returned for the draft')
+            d['link'] = link
         return self.do('create', 'claude', type='draft', run=run,
                        params={'title': self.t('d_title') + title[:100], 'holder': self.me, 'details': d})
 
@@ -1267,8 +1454,10 @@ def main(argv=None):
     s = sub.add_parser('draft')
     for k in ('--run', '--item', '--channel', '--kind', '--recipients', '--text-file'):
         s.add_argument(k, required=True)
-    for k in ('--replies-to', '--cc', '--subject', '--mail-draft-id'):
+    for k in ('--replies-to', '--cc', '--subject', '--mail-draft-id', '--link'):
         s.add_argument(k)
+    s = sub.add_parser('draft-check'); s.add_argument('--run', required=True); s.add_argument('--item', required=True)
+    s.add_argument('--link')
     s = sub.add_parser('issue-new')
     for k in ('--run', '--title', '--reported-by', '--context', '--source', '--quote'):
         s.add_argument(k, required=True)
@@ -1336,7 +1525,8 @@ def main(argv=None):
             'act': lambda: R.act(run, a.item, a.action, J(a.params), a.source, a.quote, a.actor),
             'draft': lambda: R.draft(run, a.item, a.channel, a.kind, J(a.recipients),
                                      open(a.text_file, encoding='utf-8').read(), a.replies_to, J(a.cc), a.subject,
-                                     a.mail_draft_id),
+                                     a.mail_draft_id, a.link),
+            'draft-check': lambda: R.draft_check(run, a.item, a.link),
             'remind': lambda: R.remind(run, a.text, a.due, a.session, a.quote),
             'issue-new': lambda: R.issue_new(run, a.title, a.reported_by, a.context, a.source, a.quote,
                                              a.what_happened, a.found, a.owner_words, a.asked, a.holder, a.actor,

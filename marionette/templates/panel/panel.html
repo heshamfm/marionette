@@ -68,6 +68,11 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 .bar .info{font-size:.86rem;color:var(--muted);min-width:0}
 .bar button{font:inherit;font-weight:600;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:8px 20px;cursor:pointer}
 .bar button:disabled{opacity:.45;cursor:not-allowed}
+.files{display:flex;flex-direction:column;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.files .fn{font-weight:600;font-size:.86rem;overflow-wrap:anywhere}
+.files code{display:block;direction:ltr;text-align:left;font-size:.8rem;overflow-wrap:anywhere;user-select:all;color:var(--muted)}
+.files .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.files button{font:inherit;font-size:.8rem;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 10px;cursor:pointer}
 .status{font-size:.85rem;padding:8px 12px;border-radius:8px;background:var(--warn-bg)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
@@ -86,7 +91,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 </div>
 
 <script>
-/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8).
+/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found).
    Data: report/current (written by Marionette with mrun.py panel-data); batches/<id> (written here on Submit,
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
@@ -113,8 +118,12 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       reason: { delegate_full: ["Your instructions to Marionette", "What exactly do you want?"], delegate_ask: ["What should it prepare?", "For example: read the offer and tell me what you think before any reply"],
         take_back: ["Why take it back?", "For example: I will handle it myself"], custom: ["Your instructions to Marionette", "Write exactly what you want. It applies to this item only; a standing rule is asked about first."],
         hand_over: ["Your note", "For example: agreed in today's meeting"], not_needed: ["How did it end?", "For example: a colleague handled it by phone"],
-        answer: ["Your note", "Why this answer?"], note: ["Your note", "Kept in the item's story"], _: ["Reason", "Reason (required), kept word for word in the item's story."] },
-      optional: "Note (optional)", required: "(required)", optionalPh: "Optional note. The button says enough.",
+        answer: ["Your note", "Why this answer?"], note: ["Your note", "Kept in the item's story"], _: ["Note", "Optional, kept word for word in the item's story."] },
+      optional: "Note (optional)", required: "(optional)", optionalPh: "Optional note. The button says enough.",
+      fileHead: "The file (click to open)", copy: "Copy the path", copied: "Copied", howOpen: "No Drive copy yet (the next run makes one). Meanwhile: in Finder press Cmd+Shift+G and paste the path.", copyOf: "Drive copy of the file as it was at ",
+      notLocal: "Not in your Cowork folder: open it from the message or Drive link of this item.",
+      openDraft: "Open the draft", checked: (t) => `Checked ${t}: still in your drafts, not sent.`, notChecked: "Not looked up yet; the next run checks whether it was sent.",
+      draftHint: "Marionette finds out by itself whether a draft was sent. Use the two buttons only to correct it.",
       chips: { done: ["I did it myself", "Done in a meeting", "Done by phone or chat"], strike: ["Not important", "Not mine", "I will not work on it"],
         not_needed: ["Someone else handled it", "Things changed"], seen: ["Read it"], sent_as_is: ["Sent it"], discarded: ["No longer suitable", "Replied another way"],
         accept: ["Agreed"], postpone: ["Not now", "Waiting for something first"] },
@@ -144,8 +153,12 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       reason: { delegate_full: ["توجيهاتك لماريونيت", "ماذا تريد بالضبط؟"], delegate_ask: ["ماذا يحضّر لك؟", "مثل: اقرأ العرض وقل لي رأيك قبل أي رد"],
         take_back: ["لماذا تسترجعه؟", "مثل: سأتولاه بنفسي"], custom: ["تعليماتك لماريونيت", "اكتب ما تريده بالضبط. يُنفَّذ على هذا البند وحده، وإن كان قاعدة عامة يُسأل عنها أولًا."],
         hand_over: ["ملاحظتك", "مثل: اتفقنا في اجتماع اليوم"], not_needed: ["كيف انتهى؟", "مثل: تولاه زميل بالهاتف"],
-        answer: ["ملاحظتك", "لماذا هذا الجواب؟"], note: ["ملاحظتك", "تُحفظ في قصة البند"], _: ["السبب", "السبب (إلزامي). يُحفظ بنصه في قصة البند."] },
-      optional: "ملاحظة (اختيارية)", required: "(إلزامي)", optionalPh: "ملاحظة اختيارية. الزر وحده يكفي.",
+        answer: ["ملاحظتك", "لماذا هذا الجواب؟"], note: ["ملاحظتك", "تُحفظ في قصة البند"], _: ["ملاحظة", "اختيارية، وتُحفظ بنصها في قصة البند."] },
+      optional: "ملاحظة (اختيارية)", required: "(اختيارية)", optionalPh: "ملاحظة اختيارية. الزر وحده يكفي.",
+      fileHead: "الملف (اضغط لفتحه)", copy: "انسخ المسار", copied: "نُسخ", howOpen: "لا نسخة في Drive بعد (يصنعها التشغيل التالي). وإلى ذلك: في Finder اضغط Cmd+Shift+G والصق المسار.", copyOf: "نسخة Drive من الملف كما كان في ",
+      notLocal: "ليس في مجلد Cowork على جهازك: افتحه من رسالة البند أو رابط Drive.",
+      openDraft: "افتح المسودة", checked: (t) => `فُحصت ${t}: ما زالت في مسوداتك ولم تُرسل.`, notChecked: "لم تُفحص بعد؛ التشغيل التالي يتحقق هل أُرسلت.",
+      draftHint: "ماريونيت يعرف وحده هل أُرسلت المسودة. استعمل الزرين للتصحيح فقط.",
       chips: { done: ["أنجزتُه بنفسي", "تم في اجتماع", "تم بالهاتف أو المحادثة"], strike: ["غير مهم", "لا يخصني", "لن أعمل عليه"],
         not_needed: ["تولاه غيري", "تغير الوضع"], seen: ["قرأتُه"], sent_as_is: ["أرسلتُها"], discarded: ["لم تعد مناسبة", "رددتُ بطريق آخر"],
         accept: ["موافق"], postpone: ["ليس الآن", "أنتظر شيئًا أولًا"] },
@@ -180,7 +193,9 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
   };
   const SECTIONS = [["late","mine",true],["on_you","mine",true],["questions","question",true],["drafts","draft",true],
                     ["delegated","delegated",true],["for_info","info",true],["waiting","waiting",false]];
-  const OPTIONAL = new Set(["done","strike","seen","sent_as_is","discarded","postpone","accept","take_back"]);
+  // 1.8.2 (the first owner, 2026-11-27): the remark is optional for every action; one or two may become required later
+  const OPTIONAL = new Set(["done","strike","seen","sent_as_is","discarded","postpone","accept","take_back",
+                            "not_needed","hand_over","note","delegate_full","delegate_ask","custom","answer"]);
 
   // quick postpone times in the owner's zone and working week
   function zoneNow(tz) { const p = new Intl.DateTimeFormat("en-CA",{timeZone:tz||"UTC",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date()); const g = t => Number(p.find(x => x.type === t).value); return new Date(Date.UTC(g("year"), g("month")-1, g("day"), g("hour") % 24, g("minute"))); }
@@ -243,8 +258,25 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
     if (kind === "question" && it.recommendation) box.append(el("div","last", L.rec + it.recommendation));
     if (kind === "draft" && it.text) { const d = el("details"); d.append(el("summary",null,L.draftText), el("div","q", it.text)); box.append(d); }
     if (it.last && kind !== "draft") box.append(el("div","last", it.last));
+    if (kind === "draft") box.append(el("div","last", (it.checked_at && it.checked_state === "waiting") ? L.checked(it.checked_at) : L.notChecked), el("div","last", L.draftHint));
     const link = safeUrl(it.link);
-    if (link) { const a = el("a",null,L.open); a.href = link; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
+    if (link) { const a = el("a",null, kind === "draft" ? L.openDraft : L.open); a.href = link; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
+    if (Array.isArray(it.files) && it.files.length) {
+      const fb = el("div","files"); fb.append(el("div","last", L.fileHead));
+      for (const fi of it.files) {
+        const fu = safeUrl(fi.url);
+        if (fu) { const a = el("a","fn", "📄 " + (fi.name || "")); a.href = fu; a.target = "_blank"; a.rel = "noopener"; fb.append(a); }
+        else fb.append(el("div","fn", fi.name || ""));
+        if (fu && fi.copied) fb.append(el("div","last", L.copyOf + fi.copied));
+        if (fi.path) {
+          const c = el("code", null, fi.path); const row = el("div","row"); const b = el("button", null, L.copy); b.type = "button";
+          b.onclick = async () => { try { await navigator.clipboard.writeText(fi.path); b.textContent = L.copied; } catch (e) { const rg = document.createRange(); rg.selectNodeContents(c); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); } };
+          row.append(b); fb.append(c, row);
+        } else fb.append(el("div","last", L.notLocal));
+      }
+      if (it.files.some(fi => fi.path && !safeUrl(fi.url))) fb.append(el("div","last", L.howOpen));
+      box.append(fb);
+    }
     if (r && r.state === "no") box.append(el("div","res no", r.text));
 
     const acts = el("div","acts");
@@ -299,10 +331,10 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       const opt = OPTIONAL.has(cur.action);
       const rl = L.reason[cur.action] || L.reason._;
       const ta = el("textarea"); ta.id = "r-" + id; ta.value = cur.reason || "";
-      ta.placeholder = opt ? L.optionalPh : rl[1];
+      ta.placeholder = (opt && !L.reason[cur.action]) ? L.optionalPh : rl[1];
       if (!opt && !(cur.reason || "").trim()) ta.classList.add("need");
       ta.oninput = () => { sel[id].reason = ta.value; ta.classList.toggle("need", !opt && !ta.value.trim()); saveDraft(); updateBar(); };
-      f.append(field(opt ? L.optional : rl[0] + " " + L.required, ta));
+      f.append(field(opt ? (L.reason[cur.action] ? rl[0] + " " + L.required : L.optional) : rl[0] + " " + L.required, ta));
       if (L.chips[cur.action]) { const c = el("div","acts"); for (const t of L.chips[cur.action]) { const b = el("button", null, t); b.type = "button"; b.onclick = () => { sel[id].reason = t; saveDraft(); render(); }; c.append(b); } f.append(c); }
       box.append(f);
     }

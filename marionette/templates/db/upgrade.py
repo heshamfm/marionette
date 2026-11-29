@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mdb  # noqa: E402  (the NEW door, from the skill's folder)
 
-PROGRAMS = ('mdb.py', 'mrun.py', 'schema_v0.1.sql', 'seed_v0.1.py', 'migrate.py', 'upgrade.py')
+PROGRAMS = ('mdb.py', 'mrun.py', 'schema_v0.1.sql', 'seed_v0.1.py', 'migrate.py', 'upgrade.py', 'drive_files.py')
 DOORS = ('brief.py', 'run_gate.py', 'build_status.py')
 GUIDE = ('db_usage.md',)
 MANIFEST = '.marionette_manifest.json'
@@ -83,7 +83,27 @@ PUBLISHED['1.8'] = {
     'run_gate.py': '1c1710fd6f57778e6e1e62571685d4e927d7951863ace32accaead84a797947a',
     'build_status.py': '09bd0fcc3146cc214d7290881af38242436e2e33abcf937bcc6887a00a23d93f',
 }
-RELEASES = ('1.5', '1.6', '1.7', '1.8', '1.8.1')   # in order; the data fixes of each release after the installed one are applied
+PUBLISHED['1.8.1'] = {
+    'mdb.py': 'd7a71dec8318c66f3e88da104890a1e42e83004c3c699e0083022726c90a5a63',
+    'mrun.py': '66480da70138d9c03c5ae838a02234e99d15b95db1622d922b0edea187315426',
+    'schema_v0.1.sql': '467ac65fec46daad9918301652fec374d34173d9440b660c3921492cf01d4ec0',
+    'seed_v0.1.py': 'd4b9b1c684f0246ff92c8144dd02d1cf4e61c53775b2592c2b2f7bdfbf143614',
+    'migrate.py': '8c3fd0aa749a8d874306ba9056daa00f17ab589c8ce67265f5da4ebf98d311d2',
+    'upgrade.py': 'aeb7e9081c177a5a075285943e53d540aefdc211710dd43b524056eb7ae8d334',
+    'db_usage.md': '043ac98f5bfa7f50a1af9df85e28244f8245c6403e41ebd2351994c2e48565ce',
+    'brief.py': 'adfa4519e75e39babd15a4c1c7dc3224deec8ca042437af8d61ae5d95feefa2d',
+    'run_gate.py': '1c1710fd6f57778e6e1e62571685d4e927d7951863ace32accaead84a797947a',
+    'build_status.py': '09bd0fcc3146cc214d7290881af38242436e2e33abcf937bcc6887a00a23d93f',
+}
+# A trial of 1.8.2 ran in the first owner's installation before it was published (the optional remark and the files
+# named in items). Its files are known, so the upgrade replaces them like any published copy. Not a release: it is
+# not in RELEASES and no installation is ever read as being on it.
+PUBLISHED['1.8.2-trial'] = {
+    'mrun.py': '02212a4a1b0501cf77f5da4fcce5a526580a240193cf31167de0ec8aeb160c44',
+    'db_usage.md': '56bc24aa22bf073b246858f78029ee37b42e57dc4e32a374165e84c952acc440',
+    'drive_files.py': '9fa626b2ff393aa72db1c56f55a989db07d89fab5ee4055b152533bf25fbcb6f',
+}
+RELEASES = ('1.5', '1.6', '1.7', '1.8', '1.8.1', '1.8.2')   # in order; the data fixes of each release after the installed one are applied
 
 
 def sha(path):

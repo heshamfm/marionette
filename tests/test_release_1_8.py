@@ -206,7 +206,8 @@ json.dump(batch, open(bf, 'w'))
 rc, out, _ = mr('apply-panel', '--run', R4, '--file', bf, '--out', os.path.join(F, 'r1.json'))
 r1 = json.load(open(os.path.join(F, 'r1.json')))['b20260101T0900aaaa']
 oks = [x['ok'] for x in r1['lines']]
-check('apply-panel applies each line and reports the refusals beside them', oks == [True, True, True, True, False, False],
+# 1.8.2: the remark is optional for every button, so the fifth line (no remark) is applied too
+check('apply-panel applies each line and reports the refusals beside them', oks == [True, True, True, True, True, False],
       r1)
 c = con()
 st1 = c.execute('SELECT status FROM followup WHERE thing_id=?', (int(P1),)).fetchone()[0]
@@ -220,7 +221,8 @@ check('delegation hands the item to Marionette', hold == MAR)
 check('a question is answered with the recommendation', c.execute(
     'SELECT status FROM followup WHERE thing_id=?', (int(Q1),)).fetchone()[0] == 'done')
 rc, brief, _ = run([MR, 'brief'], env=ENV)
-check('the brief lists delegated items', 'DELEGATED TO MARIONETTE (1)' in brief)
+# 1.8.2: the answered question opens an item for Marionette too, beside the delegated one
+check('the brief lists delegated items', 'DELEGATED TO MARIONETTE (2)' in brief)
 rc, out, _ = mr('apply-panel', '--run', R4, '--file', bf, '--out', os.path.join(F, 'r2.json'))
 r2 = json.load(open(os.path.join(F, 'r2.json')))['b20260101T0900aaaa']
 check('applying the same batch twice writes nothing the second time',

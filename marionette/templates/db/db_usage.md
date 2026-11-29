@@ -1,6 +1,6 @@
 # The Marionette database: how runs, jobs and sessions read and write it
 
-Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.8.1. This file is the home of every rule on HOW to read
+Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.8.2. This file is the home of every rule on HOW to read
 and write the database. What to do and when stays in MANUAL.md, channels.md and jobs/. When this file exists in
 tools/, the memory is the database: the marionette skill sends every read and every write here.
 
@@ -53,7 +53,7 @@ create a channel or a job) needs the owner's own words quoted from the session: 
 | changing an item's title | act --run R --item I --action rename --params '{"title": "..."}' --source S --quote "<the sentence that changed it>" |
 | the text of a waiting draft changed (edited in the mail tool, rewritten in a session) | act --run R --item <draft> --action edit --params '{"text": "<the full new text>"}' (also recipients, cc, subject) --source S --quote "...", at once, so the saved text is always the text in the mail tool |
 | a next check that came (brief CHECKS DUE) | after looking it up live: story or act with what was found, or act --action set_next_check --params '{"next_check": "<a later date>"}' --source S --quote "<what was checked>"; the end-of-run check lists any left |
-| a row in drafts.tsv and data/drafts/<id>.txt | right after the draft is created in the mail tool: draft --run R --item I --channel <channel> --kind reply/forward/new --replies-to <message id> --recipients '["..."]' [--cc '[...]'] --subject "..." --text-file <a file holding the full text> --mail-draft-id <the draft id in the mail tool>. The door refuses a second waiting draft for the same item |
+| a row in drafts.tsv and data/drafts/<id>.txt | right after the draft is created in the mail tool: draft --run R --item I --channel <channel> --kind reply/forward/new --replies-to <message id> --recipients '["..."]' [--cc '[...]'] --subject "..." --text-file <a file holding the full text> --mail-draft-id <the draft id in the mail tool> --link <the https link the mail tool returned for it>. The door refuses a second waiting draft for the same item |
 | the fate of a draft | act --run R --item <draft> --action mark_sent_as_is, or mark_sent_edited --params '{"sent_text": "<the full sent text>"}', or abandon --params '{"reason": "..."}' |
 | a question in questions.md | ask --run R --question "<the full question, options and recommendation>" --about I --source S --quote "..."; the owner's answer: act --item <question> --action record_decision --params '{"decision": "<the owner's words>"}' --source <session> --quote "<the owner's words>" |
 | a reminder file in reminders/ | remind --run R --text "..." --due "YYYY-MM-DD HH:MM" --session <session source> --quote "<the owner's words asking for it>"; once delivered: act --item <reminder> --action show --actor program |
@@ -150,3 +150,40 @@ issue in the database, never a prompt copied between sessions.
 MANUAL.md, channels.md, jobs.md, jobs/, rules_by_subject.md, decisions.md, sessions/, runs.log, improvements.md,
 outputs/, inbox/, view/ (built from the database), archive/, and state.json (mode, owner settings, scheduled task
 ids, last_audit; no watermarks and no lock).
+
+## Files named in items (1.8.2)
+panel-data gives every item a files list: each file named in its title, details or last event, with its full path on
+the computer (state.json computer_root) and, when one exists, the link of its copy in Google Drive (folder
+state.json drive_files.folder_id; register data/drive_files.tsv, newest row per file wins). tools/drive_files.py
+pending lists the files whose current content has no Drive copy; the periodic run uploads them by file reference
+(sha256:<hex>:<staged path>), so a file's bytes never enter the model's context. An edited file gets a new copy;
+older copies stay in the folder (nothing is deleted).
+
+## What the owner sends from the panel is acted on, never only closed (1.8.2)
+The first owner answered questions and typed remarks on the panel; the questions were closed and the words were lost,
+because a rule asked the run to read them and nothing made it. Now the program does it:
+- apply-panel opens an item held by Marionette, next check today, for every answer to a question (an option letter
+  stands for the whole option: read the question in the item's details and do every action that option holds), and
+  for every remark the owner typed beside done, strike, not needed, seen, note, postpone, sent as is or discarded.
+  Its title starts with the tag "your answer" or "your remark" in the owner's language; the result of the line names
+  it (follow_up). The brief lists it under DELEGATED TO MARIONETTE.
+- Each one is handled in the same run: do what the words ask and record it on the item (story, with the proof: draft,
+  event, file, item), then complete it, or hand it to the owner with the one step only the owner can take. When the
+  words ask for nothing, complete it saying so. When it cannot be finished in this run, a story line says what was
+  done and what remains; "the next run" alone is never an answer.
+- The end-of-run check names every item the panel gave to Marionette in this run (a delegation, instructions, an
+  answer, a remark) on which nothing was recorded afterwards, and run-end refuses to end a scheduled run while one
+  is left.
+- The owner's explicit words decide. A general caution of the run (for example "nothing is sent") never replaces
+  them; only a hard limit of the owner's manual does, and then the item says so with the allowed route.
+
+## Drafts: the owner is shown what was found, never asked (1.8.2)
+- draft takes --link <the https link the mail tool returned for the draft>; the panel shows it, so the owner opens
+  the draft with one press.
+- Every run looks up each waiting draft in its channel (the mail tool's drafts and sent mail; the chat) before it
+  refreshes the panel. Still there, unsent: draft-check --run R --item <draft> [--link URL]. Sent: act
+  mark_sent_as_is or mark_sent_edited. Gone unsent: act abandon, after asking once why. A draft that cannot be seen
+  (a chat with unread messages is never opened) gets a story line saying so.
+- The panel shows the time of that check beside the draft. The end-of-run check names every waiting draft the run
+  did not look up. The buttons "I sent it" and "I discarded it" stay on the page only for the owner to correct what
+  a run could not see.

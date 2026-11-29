@@ -46,7 +46,7 @@ NO_VERDICT = 'none'
 ACTIVE = ('open', 'deferred', 'new', 'scheduled', 'shown', 'ready', 'reported', 'in_progress')
 WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 SESSIONS_CHANNEL = 'Claude sessions'
-VERSION = '1.8.1'   # the Marionette release these programs belong to (meta "marionette_version")
+VERSION = '1.8.2'   # the Marionette release these programs belong to (meta "marionette_version")
 # the follow-up items proper; every one that is alive carries a due date or a next check (1.7)
 ITEM_TYPES = ('commitment', 'reply_needed', 'decision_needed', 'for_info')
 ALIVE_ITEM = ('open', 'deferred', 'new')
@@ -672,6 +672,15 @@ class Door:
                     self.set('job', tid, k, json.dumps(p[k], ensure_ascii=False))
             if 'send_permission' in p:
                 self.set('job', tid, 'send_permission', p['send_permission'])
+
+    def a_check(self, tid, p):
+        """1.8.2: a run looked a waiting draft up in its channel and found it still there, unsent. The time is kept
+        on the draft, so the owner is shown what was found instead of being asked whether it was sent."""
+        ch = {'checked_at': self.now()[:16], 'checked_state': 'waiting', 'checked_run': self.ctx['run']}
+        link = str(p.get('link') or '')
+        if link.startswith('https://'):
+            ch['link'] = link
+        self.set_details('followup', tid, ch)
 
     def a_send(self, tid, p):
         if self.ctx['actor'] != 'claude':
