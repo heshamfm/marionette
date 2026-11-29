@@ -191,6 +191,12 @@ try:
     check('a skip that rests on time is refused', rc == 2 and 'time, length or consumption' in str(out), (out, err))
     run([os.path.join(F, 'tools', 'mrun.py'), 'skip', '--run', R, '--channel', 'calendar', '--code', 'tool_absent',
          '--text', 'The calendar tool was not loaded.'], cwd=F)
+    # 1.8.2: a draft that waits for the owner is looked up by the run before the check passes
+    _c = sqlite3.connect(os.path.join(F, 'db', 'marionette.db'))
+    for (_d,) in _c.execute("SELECT t.id FROM thing t JOIN followup f ON f.thing_id=t.id WHERE t.type='draft' "
+                            "AND f.status='ready'").fetchall():
+        run([os.path.join(F, 'tools', 'mrun.py'), 'draft-check', '--run', R, '--item', str(_d)], cwd=F)
+    _c.close()
     rc, out, err = run([os.path.join(F, 'tools', 'run_gate.py'), '--run', R], cwd=F)
     check('the end-of-run check passes when each channel is read or has a reason', rc == 0 and 'tool is absent' in out,
           (out, err))
