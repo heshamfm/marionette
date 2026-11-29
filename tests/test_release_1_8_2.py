@@ -60,7 +60,7 @@ def gate(r):
     return p.stdout
 
 
-check('the programs are release 1.8.2', mdb.VERSION == '1.8.2', mdb.VERSION)
+check('the programs are release 1.8.2 or later', mdb.VERSION in ('1.8.2', '1.8.3'), mdb.VERSION)
 
 # ---- an earlier run makes the items, a question and a draft
 rc, out, _ = mr('run-start', '--kind', 'session')
@@ -223,10 +223,27 @@ mr('verdict', '--run', R2, '--source', S2, '--verdict', 'linked')
 rc, out, _ = mr('run-end', '--run', R2)
 check('a session may end with a panel item open (it stays in the brief)', rc == 0, out)
 
+# ---- 1.8.3: a ready phrase opens nothing, and closing what is already closed is not a refusal
+rc, out, _ = mr('run-start', '--kind', 'session')
+R3 = str(out['run'])
+json.dump({'batches': [{'id': 'b20260103T0900cccc', 'submitted_at': '2026-01-03 09:00', 'lines': [
+    {'item': int(I_PLAIN), 'action': 'done', 'reason': 'I did it myself', 'canned': True},
+    {'item': int(I_DONE), 'action': 'done', 'reason': 'Also tell the partners it is done.'},
+    {'item': I5, 'action': 'done', 'reason': 'I did it myself', 'canned': True}]}]}, open(bf, 'w'))
+mr('apply-panel', '--run', R3, '--file', bf, '--out', os.path.join(F, 'r4.json'))
+L4 = json.load(open(os.path.join(F, 'r4.json')))['b20260103T0900cccc']['lines']
+check('done on an item already done is answered "already", never refused',
+      L4[0]['ok'] and L4[0].get('already') and 'follow_up' not in L4[0], L4[0])
+check('words typed with it are still read', L4[1]['ok'] and L4[1].get('already') and L4[1].get('follow_up'), L4[1])
+check('a ready phrase closes the item and opens nothing', L4[2]['ok'] and 'follow_up' not in L4[2] and
+      con().execute('SELECT status FROM followup WHERE thing_id=?', (I5,)).fetchone()[0] == 'done', L4[2])
+mr('run-end', '--run', R3)
+
 # ---- the page and the programs carry nothing of one owner
 page = open(os.path.join(ROOT, 'marionette', 'templates', 'panel', 'panel.html'), encoding='utf-8').read()
 check('the page shows the draft link, the check and the files', 'openDraft' in page and 'checked_at' in page
       and 'it.files' in page)
+check('the page marks a ready phrase', 'ln.canned = true' in page)
 check('the page lists the options one per line and always offers "none of these"', 'L.other' in page and
       'ln.other = true' in page and '<select' not in page.split('qopts')[1])
 code = ''.join(open(os.path.join(DB_T, f), encoding='utf-8').read() for f in
@@ -310,13 +327,13 @@ else:
     check('apply succeeds', rc == 0 and out.get('applied'), (out, err))
     g = sqlite3.connect(os.path.join(G, 'db', 'marionette.db'))
     check('apply: the release is recorded and the permission to check a draft exists',
-          g.execute("SELECT value FROM meta WHERE key='marionette_version'").fetchone()[0] == '1.8.2' and
+          g.execute("SELECT value FROM meta WHERE key='marionette_version'").fetchone()[0] == mdb.VERSION and
           g.execute("SELECT count(*) FROM action_rule WHERE scope='draft' AND action='check'").fetchone()[0] == 2)
     check('apply: the new guide sits beside the changed one, and the new program is installed',
-          os.path.exists(os.path.join(G, 'tools', 'db_usage.md.new-1.8.2')) and
+          os.path.exists(os.path.join(G, 'tools', 'db_usage.md.new-' + mdb.VERSION)) and
           os.path.exists(os.path.join(G, 'tools', 'drive_files.py')))
     rc, v, _ = run([os.path.join(G, 'tools', 'mrun.py'), 'version'], env=dict(os.environ, MARIONETTE_DB=os.path.join(G, 'db', 'marionette.db')))
-    check('the installed programs answer as 1.8.2', v == {'installed': '1.8.2', 'programs': '1.8.2'}, v)
+    check('the installed programs answer as this release', v == {'installed': mdb.VERSION, 'programs': mdb.VERSION}, v)
     rc, out, _ = run([UP, '--followup', G, '--undo'])
     check('undo puts the 1.8.1 programs back', rc == 0 and open(os.path.join(G, 'tools', 'mrun.py'), 'rb').read() ==
           open(os.path.join(G, 'mrun.keep'), 'rb').read(), out)

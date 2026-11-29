@@ -8,7 +8,7 @@ turns every request and commitment into a tracked item, prepares reply drafts fo
 to review, and reminds you of what is late. Everything it remembers lives on your own computer, in one
 database file (SQLite) with a few plain files beside it.
 
-Version 1.8.2, 2026-11-29. What changed and why: `CHANGELOG.md`.
+Version 1.8.3, 2026-11-29. What changed and why: `CHANGELOG.md`.
 
 ## What you get
 

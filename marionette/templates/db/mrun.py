@@ -900,7 +900,8 @@ class Run:
     def apply_panel_line(self, run, sid, ln):
         item, act, reason = ln.get('item'), ln.get('action'), str(ln.get('reason') or '').strip()
         base = {'item': item, 'action': act}
-        typed = reason if len(reason) >= 3 else ''
+        # 1.8.3: a remark picked from the page's ready phrases ("I did it myself") asks for nothing, so it opens no item
+        typed = reason if len(reason) >= 3 and not ln.get('canned') else ''
         try:
             if act not in self.PANEL_ACTIONS:
                 raise mdb.Refused(f'unknown action "{act}"')
@@ -922,6 +923,11 @@ class Run:
                               'ON f.thing_id=t.id WHERE t.id=?', (tid,))
             if self.one("SELECT 1 FROM evidence WHERE thing_id=? AND source_id=? AND quote=?", (tid, sid, reason)):
                 return {**base, 'ok': True, 'already': True, **self.follow_up(run, sid, tid, act, ln, typed, reason, ty)}
+            # 1.8.3: a button that closes what is already closed (a run saw the mail sent before the owner pressed) is
+            # not a refusal: nothing is written, and words typed with it are still read
+            if act in self.CLOSING and ty['status'] in self.CLOSED:
+                return {**base, 'ok': True, 'already': True, 'note': 'already ' + ty['status'],
+                        **self.follow_up(run, sid, tid, act, ln, typed, reason, ty)}
             door_act, p = self.PANEL_ACTIONS[act], {}
             if act in ('done', 'not_needed', 'strike') and ty['type'] == 'for_info':
                 door_act = 'mark_seen'        # a for-information item is closed by marking it seen
@@ -961,6 +967,8 @@ class Run:
 
     # 1.8.2: the buttons that close or keep an item without giving it to anyone. Words typed with one of them may ask
     # for something; an answer to a question always may (an option letter stands for the whole option).
+    CLOSING = ('done', 'not_needed', 'strike', 'seen', 'sent_as_is', 'discarded')
+    CLOSED = ('done', 'seen', 'cancelled', 'sent_as_is', 'sent_edited', 'abandoned')
     FOLLOW_REMARK = ('done', 'not_needed', 'strike', 'seen', 'note', 'postpone', 'sent_as_is', 'discarded')
 
     def follow_up(self, run, sid, tid, act, ln, typed, quote, ty):

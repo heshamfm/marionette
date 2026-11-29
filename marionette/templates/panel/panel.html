@@ -96,7 +96,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 </div>
 
 <script>
-/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these").
+/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such).
    Data: report/current (written by Marionette with mrun.py panel-data); batches/<id> (written here on Submit,
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
@@ -351,9 +351,9 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       const ta = el("textarea"); ta.id = "r-" + id; ta.value = cur.reason || "";
       ta.placeholder = (opt && !L.reason[cur.action]) ? L.optionalPh : rl[1];
       if (!opt && !(cur.reason || "").trim()) ta.classList.add("need");
-      ta.oninput = () => { sel[id].reason = ta.value; ta.classList.toggle("need", !opt && !ta.value.trim()); saveDraft(); updateBar(); };
+      ta.oninput = () => { sel[id].reason = ta.value; sel[id].canned = false; ta.classList.toggle("need", !opt && !ta.value.trim()); saveDraft(); updateBar(); };
       if (!(cur.action === "answer" && cur.other)) f.append(field(opt ? (L.reason[cur.action] ? rl[0] + " " + L.required : L.optional) : rl[0] + " " + L.required, ta));
-      if (L.chips[cur.action]) { const c = el("div","acts"); for (const t of L.chips[cur.action]) { const b = el("button", null, t); b.type = "button"; b.onclick = () => { sel[id].reason = t; saveDraft(); render(); }; c.append(b); } f.append(c); }
+      if (L.chips[cur.action]) { const c = el("div","acts"); for (const t of L.chips[cur.action]) { const b = el("button", null, t); b.type = "button"; b.onclick = () => { sel[id].reason = t; sel[id].canned = true; saveDraft(); render(); }; c.append(b); } f.append(c); }
       box.append(f);
     }
     return box;
@@ -434,7 +434,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
     const titles = {}; if (report) for (const [key] of SECTIONS) for (const it of (report[key] || [])) titles[String(it.id)] = it.title;
     const lines = ids.map(k => { const s = sel[k]; const ln = { item: Number(k), action: s.action === "accept" ? "answer" : s.action, reason: (s.reason || "").trim(), title_seen: titles[k] || "" };
       if (s.action === "accept") ln.accepted = true;
-      if (s.date) ln.date = s.date; if (s.holder) ln.holder = s.holder; if (s.title) ln.title = s.title.trim(); if (s.answer) ln.answer = s.answer.trim(); if (s.other) ln.other = true; return ln; });
+      if (s.date) ln.date = s.date; if (s.holder) ln.holder = s.holder; if (s.title) ln.title = s.title.trim(); if (s.answer) ln.answer = s.answer.trim(); if (s.other) ln.other = true; if (s.canned && ln.reason) ln.canned = true; return ln; });
     $("submit").disabled = true; status(L.sending);
     try {
       await db.doc("batches/" + bid).set({ id: bid, submitted_at: local, submitted_ms: now.getTime(), lines, status: "pending" });

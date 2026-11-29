@@ -1,6 +1,6 @@
 # The Marionette database: how runs, jobs and sessions read and write it
 
-Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.8.2. This file is the home of every rule on HOW to read
+Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.8.3. This file is the home of every rule on HOW to read
 and write the database. What to do and when stays in MANUAL.md, channels.md and jobs/. When this file exists in
 tools/, the memory is the database: the marionette skill sends every read and every write here.
 
@@ -165,6 +165,8 @@ because a rule asked the run to read them and nothing made it. Now the program d
 - apply-panel opens an item held by Marionette, next check today, for every answer to a question (an option letter
   stands for the whole option: read the question in the item's details and do every action that option holds), and
   for every remark the owner typed beside done, strike, not needed, seen, note, postpone, sent as is or discarded.
+  A ready phrase picked on the page ("I did it myself") is not typed words and opens nothing (1.8.3); a button
+  pressed on an item a run already closed is answered "already", never refused.
   Its title starts with the tag "your answer" or "your remark" in the owner's language; the result of the line names
   it (follow_up). The brief lists it under DELEGATED TO MARIONETTE.
 - Each one is handled in the same run: do what the words ask and record it on the item (story, with the proof: draft,

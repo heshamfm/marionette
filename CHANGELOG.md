@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.3 (2026-11-29)
+
+### Why this release exists
+
+The first two batches applied by 1.8.2 showed two rough edges. The owner pressed "done" on an item a run had already
+closed after seeing his mail sent, and the page showed "not applied" in red. And the remark with it was one of the
+page's ready phrases ("I did it myself"), which 1.8.2 would have turned into an item for Marionette to read.
+
+### What changed
+
+- `mrun.py apply-panel`: a closing button on something already closed is answered `already`, never refused; words
+  typed with it are still read. A remark the page marks as a ready phrase (`canned`) opens no item.
+- `panel.html`: marks a remark picked from the ready phrases; typing in the box clears the mark.
+- `upgrade.py`: the hashes of 1.8.2.
+
+### Upgrading
+
+Replace the skill folder, run the upgrade (programs only, no data change), and publish the page again.
+
 ## 1.8.2 (2026-11-29)
 
 ### Why this release exists
