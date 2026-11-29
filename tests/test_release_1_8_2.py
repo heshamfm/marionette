@@ -80,9 +80,11 @@ def item(title, typ='commitment'):
 
 I_DONE, I_PLAIN, I_DELEG, I_DRAFT = item('Four commitments of the partners meeting'), item('Renew the key'), \
     item('Review the agreement'), item('Ask the team for the contracts')
-rc, out, _ = mr('ask', '--run', R0, '--question', 'The programs were changed locally. (a) publish the release and '
-                'upgrade. (b) put the old programs back. (c) leave it.', '--source', S, '--quote', 'q',
-                '--options', '["a", "b", "c"]', '--recommend', 'a')
+OPTS = ['Publish the release and upgrade', 'Put the old programs back', 'Leave it as it is']
+rc, out, _ = mr('ask', '--run', R0, '--question', 'The programs were changed locally.\nIt needs you because an '
+                'upgrade needs your approval.', '--source', S, '--quote', 'q', '--options', json.dumps(OPTS),
+                '--recommend', OPTS[0])
+check('a question with full options and a recommendation among them is asked', rc == 0, out)
 Q_LETTER = str(out['id'])
 rc, out, _ = mr('ask', '--run', R0, '--question', 'Where is the verdict of the committee?', '--source', S,
                 '--quote', 'q2')
@@ -94,6 +96,13 @@ gch = d2.new_thing('channel', 'gmail')
 d2.conn.execute("INSERT INTO channel(thing_id,connection) VALUES(?,?)", (gch, 'connector'))
 d2.conn.execute('COMMIT')
 d2.conn.close()
+rc, o1, _ = mr('ask', '--run', R0, '--question', 'Which one?', '--source', S, '--quote', 'q', '--options', '["a", "b", "c"]')
+rc2, o2, _ = mr('ask', '--run', R0, '--question', 'x ' * 250, '--source', S, '--quote', 'q')
+rc3, o3, _ = mr('ask', '--run', R0, '--question', 'Which one?', '--source', S, '--quote', 'q', '--options',
+                json.dumps(OPTS), '--recommend', 'a')
+check('ask refuses options that are bare letters', rc == 2 and 'bare letter' in str(o1), o1)
+check('ask refuses a question written as one long paragraph', rc2 == 2 and 'short' in str(o2), o2)
+check('ask refuses a recommendation that is not one of the options', rc3 == 2, o3)
 tf = os.path.join(F, 'draft.txt')
 open(tf, 'w').write('Dear team, please send the contracts.')
 rc, out, _ = mr('draft', '--run', R0, '--item', I_DRAFT, '--channel', 'gmail', '--kind', 'new', '--recipients',
@@ -115,8 +124,9 @@ batch = {'batches': [{'id': 'b20260101T0900aaaa', 'submitted_at': '2026-01-01 09
     {'item': int(I_DONE), 'action': 'done', 'reason': 'It is all done except the sales agent.'},
     {'item': int(I_PLAIN), 'action': 'done', 'reason': ''},
     {'item': int(I_DELEG), 'action': 'custom', 'reason': 'Review it and advise me whether to sign.'},
-    {'item': int(Q_LETTER), 'action': 'answer', 'answer': 'a', 'accepted': True, 'reason': ''},
-    {'item': int(Q_WORDS), 'action': 'answer', 'answer': 'Give me the link to that session.', 'reason': ''},
+    {'item': int(Q_LETTER), 'action': 'answer', 'answer': OPTS[0], 'reason': ''},
+    {'item': int(Q_WORDS), 'action': 'answer', 'answer': 'Give me the link to that session.', 'other': True,
+     'reason': ''},
 ]}]}
 bf = os.path.join(F, 'batch.json')
 json.dump(batch, open(bf, 'w'))
@@ -126,7 +136,7 @@ check('every line is applied', [x['ok'] for x in L] == [True] * 5, L)
 check('words typed beside "done" open an item for Marionette', L[0].get('follow_up'), L[0])
 check('a button with no words opens nothing', 'follow_up' not in L[1], L[1])
 check('instructions hand the item itself to Marionette and open no second item', 'follow_up' not in L[2], L[2])
-check('an answer by option letter opens an item for Marionette', L[3].get('follow_up'), L[3])
+check('an answer by option opens an item for Marionette', L[3].get('follow_up'), L[3])
 check('an answer in words opens an item for Marionette', L[4].get('follow_up'), L[4])
 c = con()
 fu = c.execute('SELECT t.title, f.holder_id, f.status, f.next_check, f.details FROM followup f JOIN thing t ON '
@@ -138,8 +148,11 @@ check('the remark item is held by Marionette, open, due today, and carries the o
 quote = c.execute('SELECT quote FROM evidence WHERE thing_id=? ORDER BY id', (L[0]['follow_up'],)).fetchone()[0]
 check('its story quotes the owner word for word', quote == 'It is all done except the sales agent.', quote)
 d3 = json.loads(c.execute('SELECT details FROM followup WHERE thing_id=?', (L[3]['follow_up'],)).fetchone()[0])
-check('the answer item carries the question, so the option letter can be read as the whole option',
-      '(a) publish the release and upgrade' in d3.get('about_question', '') and 'Answer: a' in d3['text'], d3)
+check('the answer item carries the question, the options offered and the option chosen in full',
+      'changed locally' in d3.get('about_question', '') and d3.get('options_offered') == OPTS
+      and 'Answer: Publish the release and upgrade' in d3['text'], d3)
+d4 = json.loads(c.execute('SELECT details FROM followup WHERE thing_id=?', (L[4]['follow_up'],)).fetchone()[0])
+check('an answer that is none of the options says so', d4.get('none_of_the_options') and 'none of the options' in d4['text'], d4)
 check('the answered question itself is closed as before', c.execute(
     'SELECT status FROM followup WHERE thing_id=?', (int(Q_LETTER),)).fetchone()[0] == 'done')
 rc, brief, _ = run([MR, 'brief'], env=ENV)
@@ -214,6 +227,8 @@ check('a session may end with a panel item open (it stays in the brief)', rc == 
 page = open(os.path.join(ROOT, 'marionette', 'templates', 'panel', 'panel.html'), encoding='utf-8').read()
 check('the page shows the draft link, the check and the files', 'openDraft' in page and 'checked_at' in page
       and 'it.files' in page)
+check('the page lists the options one per line and always offers "none of these"', 'L.other' in page and
+      'ln.other = true' in page and '<select' not in page.split('qopts')[1])
 code = ''.join(open(os.path.join(DB_T, f), encoding='utf-8').read() for f in
                ('mdb.py', 'mrun.py', 'upgrade.py', 'drive_files.py', 'db_usage.md')) + page
 code = code.replace('Marionette by Hesham Elmahdy (github.com/heshamfm)', '')

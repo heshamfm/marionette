@@ -126,7 +126,7 @@ TEXT = {
   'tag_answer': '[your answer] ', 'tag_remark': '[your remark] ',
   'fu_answer': 'The owner answered this question on the panel. Answer: {a}. Words typed with it: {r}. Read the answer as the full text of the option it names, and do every action that option and the typed words ask for. Record what was done with its proof (draft, event, file, item). If it was a decision that asks for nothing, complete this item saying so.',
   'fu_remark': 'The owner pressed "{a}" on the panel and typed: {r}. Do what these words ask, and record what was done with its proof. If they ask for nothing, complete this item saying so.',
-  'fu_none': 'nothing typed',
+  'fu_none': 'nothing typed', 'fu_other': ' The owner chose none of the options offered and wrote this answer.',
   'panel_left': 'Item {i} came from the panel in this run and nothing was recorded on it afterwards. Do it now, or record on it what was done and what remains: {t}',
   'draft_unchecked': 'Draft {i} waits for the owner and this run did not look it up in its channel. Look, then record what was found (draft-check when it is still there, mark_sent_as_is or mark_sent_edited when it was sent): {t}',
  },
@@ -179,7 +179,7 @@ TEXT = {
   'tag_answer': '[إجابتك] ', 'tag_remark': '[ملاحظتك] ',
   'fu_answer': 'أجاب صاحب النظام عن هذا السؤال في اللوحة. الإجابة: {a}. ما كتبه معها: {r}. اقرأ الإجابة بنص الخيار الذي تسميه كاملًا، ونفّذ كل عمل يطلبه ذلك الخيار وما كتبه. سجّل ما نُفذ مع دليله (مسودة، موعد، ملف، بند). وإن كانت قرارًا لا يطلب شيئًا فأنجز هذا البند وقل ذلك.',
   'fu_remark': 'ضغط صاحب النظام «{a}» في اللوحة وكتب: {r}. نفّذ ما تطلبه هذه الكلمات، وسجّل ما نُفذ مع دليله. وإن كانت لا تطلب شيئًا فأنجز هذا البند وقل ذلك.',
-  'fu_none': 'لم يكتب شيئًا',
+  'fu_none': 'لم يكتب شيئًا', 'fu_other': ' لم يختر صاحب النظام أيًّا من الخيارات المعروضة وكتب هذه الإجابة.',
   'panel_left': 'البند {i} جاء من اللوحة في هذا التشغيل ولم يُسجَّل عليه شيء بعدها. نفّذه الآن، أو سجّل عليه ما نُفذ وما بقي: {t}',
   'draft_unchecked': 'المسودة {i} تنتظر صاحب النظام ولم يبحث عنها هذا التشغيل في قناتها. ابحث، ثم سجّل ما وُجد (draft-check إن كانت ما زالت موجودة، وmark_sent_as_is أو mark_sent_edited إن أُرسلت): {t}',
  },
@@ -989,11 +989,17 @@ class Run:
                         title = title[len(lang[k]):]
             if kind == 'answer':
                 text = self.t('fu_answer', a=str(ln.get('answer') or typed or quote), r=typed or self.t('fu_none'))
+                if ln.get('other'):
+                    text += self.t('fu_other')
             else:
                 text = self.t('fu_remark', a=self.t('a_' + act), r=typed)
             det = {'text': text, 'follows': tid, 'follow_kind': kind, 'panel_action': act}
             if d.get('question'):
                 det['about_question'] = str(d['question'])[:3000]
+            if d.get('options'):
+                det['options_offered'] = d['options']
+            if ln.get('other'):
+                det['none_of_the_options'] = True
             ev = {'source': sid, 'quote': quote}
             res = self.do('create', 'claude', type='commitment', run=run, evidence=ev,
                           params={'title': self.t('tag_' + kind) + title[:110], 'holder': mar, 'promised_by': mar,
@@ -1260,12 +1266,34 @@ class Run:
                                        '(old version kept in the story); if unsure, keep both and ask the user')
         return res
 
+    Q_LINE, OPT_MIN, OPT_MAX = 400, 6, 160
+
     def ask(self, run, question, source, quote, about=None, options=None, recommend=None, due=None):
+        # 1.8.2: a question the owner can read at a glance and answer with one press. The question says what happened
+        # and why it needs the owner, in short lines; the choices are given apart, each in full, one short line each.
+        # The page lists them and always adds "none of these", so no option here is "other".
+        long = [ln for ln in str(question).splitlines() if len(ln) > self.Q_LINE]
+        if long:
+            raise mdb.Refused(f'a line of the question is longer than {self.Q_LINE} characters; write it in short '
+                              'lines (what happened; why it needs the owner), and give the choices with --options, '
+                              'not inside the question')
+        if options is not None:
+            if not isinstance(options, list) or len(options) < 2 or not all(isinstance(o, str) for o in options):
+                raise mdb.Refused('--options is a JSON list of at least 2 texts')
+            options = [o.strip() for o in options]
+            if any(len(o) < self.OPT_MIN or len(o) > self.OPT_MAX or '\n' in o for o in options):
+                raise mdb.Refused(f'each option is the full text of one choice in one line of {self.OPT_MIN} to '
+                                  f'{self.OPT_MAX} characters, never a bare letter or number: the owner picks it '
+                                  'from a list without reading the question again')
+            if len(set(options)) != len(options):
+                raise mdb.Refused('two options are the same')
+            if recommend and recommend.strip() not in options:
+                raise mdb.Refused('--recommend is exactly one of the options')
         d = {'question': question, 'kind': 'question', 'asked_at': self.now()[:16]}
         if options:
             d['options'] = options
         if recommend:
-            d['recommendation'] = recommend
+            d['recommendation'] = recommend.strip()
         res = self.do('create', 'claude', type='decision_needed', run=run, evidence=self.ev(source, quote),
                       params={'title': self.t('q_title') + question[:90], 'holder': self.me, 'details': d,
                               'due': due, 'next_check': due or self.now()[:10]})

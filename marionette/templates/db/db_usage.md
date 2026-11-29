@@ -187,3 +187,11 @@ because a rule asked the run to read them and nothing made it. Now the program d
 - The panel shows the time of that check beside the draft. The end-of-run check names every waiting draft the run
   did not look up. The buttons "I sent it" and "I discarded it" stay on the page only for the owner to correct what
   a run could not see.
+
+## Questions the owner can answer with one press (1.8.2)
+- ask writes the question in short lines: what happened, then why it needs the owner. A line longer than 400
+  characters is refused.
+- The choices go in --options, a JSON list: each one the full text of a choice in one short line, never a bare letter
+  or number, so the owner picks from the list without reading the question again. --recommend is exactly one of them.
+- Never add "other" or "none" as an option: the page always offers "none of these: I will write my own answer", and
+  the answer then says the owner chose none of the options.

@@ -35,6 +35,11 @@ published release again: every remark on the panel is optional, and a file named
 - `panel.html`: a draft shows "Open the draft" and what the last run found, and says the two buttons are only for
   correcting it. Every remark is optional. A file named in an item shows its path with a copy button, and its Drive
   copy when one exists.
+- Questions: the page lists a question's options one per line, marks the recommended one, and always offers "none
+  of these: I will write my own answer", so the owner is never forced to pick an option that does not fit. `mrun.py
+  ask` refuses options that are bare letters, a recommendation that is not one of the options, and a question
+  written as one long paragraph (the first owner: "sometimes it's neither ... then I'm forced to select one of
+  them"; "not giving me the choice as a very long paragraph").
 - `mrun.py panel-data`: each item lists the files named in it with their path on the computer and their Drive copy.
   New program `drive_files.py`: which named files have no Drive copy yet, and the register of copies.
 - `SKILL.md`: a scheduled run applies an upgrade only where the owner's manual allows it; otherwise it describes

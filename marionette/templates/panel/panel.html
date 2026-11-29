@@ -49,6 +49,11 @@ details[open]>summary h2::before{transform:rotate(-90deg)}
 a{color:var(--accent)}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
 .acts button{font:inherit;font-size:.84rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:3px 12px;cursor:pointer}
+.opts{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.opts button{font:inherit;font-size:.9rem;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px 12px;cursor:pointer}
+.opts button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.opts button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.opts .chip{margin-inline-start:8px}
 .acts button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .acts button:focus-visible,.bar button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .form{display:flex;flex-direction:column;gap:6px}
@@ -91,7 +96,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 </div>
 
 <script>
-/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found).
+/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these").
    Data: report/current (written by Marionette with mrun.py panel-data); batches/<id> (written here on Submit,
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
@@ -132,6 +137,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       late: "late", due: "due ", today: "today", ago: (n) => `${n} days ago`, at: "with ", to: "to ", rec: "Recommended: ", draftText: "Draft text", open: "Open the message",
       yourAnswer: "Your answer: ", who: "To whom?", whoPh: "Email of the new holder", next: "Their next step", nextPh: "What do they do next?", hdate: "Their date (optional)",
       option: "Option", pick: "Pick an option…", ans: "Your answer", ansPh: "Your answer",
+      choose: "Choose one:", other: "None of these: I will write my own answer", recShort: "recommended", otherPh: "Write your answer in your own words.",
       wait: "Submitted; waiting to be applied by the next run or a session.", ok: "✓ applied", no: "Not applied: ", unknown: "unknown reason", undo: "Undo",
       sending: "Submitting…", sent: (n) => `Submitted ${n}. The next run or any session applies them; the result shows beside each item.`,
       sendFail: (m) => `Not saved: ${m}. Your choices are kept in this browser; try again.`, noData: "No data yet. Open the page from your Claude account.",
@@ -167,6 +173,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       late: "متأخر", due: "الموعد ", today: "اليوم", ago: (n) => `منذ ${n} يومًا`, at: "عند ", to: "إلى ", rec: "المقترح: ", draftText: "نص المسودة", open: "افتح الرسالة",
       yourAnswer: "جوابك: ", who: "إلى من؟", whoPh: "البريد الإلكتروني لصاحب الخطوة", next: "الخطوة التالية عنده", nextPh: "ما خطوته التالية؟", hdate: "موعده (اختياري)",
       option: "الخيار", pick: "اختر خيارًا…", ans: "جوابك", ansPh: "جوابك",
+      choose: "اختر واحدًا:", other: "لا شيء مما سبق: سأكتب جوابي", recShort: "المقترح", otherPh: "اكتب جوابك بكلماتك.",
       wait: "أُرسل، وينتظر التطبيق في التشغيل التالي أو جلسة.", ok: "✓ طُبّق", no: "لم يُطبَّق: ", unknown: "سبب غير معروف", undo: "تراجع",
       sending: "يُرسَل…", sent: (n) => `أُرسل ${n} بند. يطبّقها التشغيل التالي أو أي جلسة تفتحها، وتظهر النتيجة بجانب كل بند.`,
       sendFail: (m) => `لم يُحفظ الإرسال: ${m}. اختياراتك محفوظة في هذا المتصفح؛ حاول مرة أخرى.`, noData: "لم تصل البيانات بعد. افتح الصفحة من حسابك في Claude.",
@@ -255,7 +262,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       return box;
     }
     if (kind === "question" && it.question) box.append(el("div","q", it.question));
-    if (kind === "question" && it.recommendation) box.append(el("div","last", L.rec + it.recommendation));
+    if (kind === "question" && it.recommendation && !(Array.isArray(it.options) && it.options.length)) box.append(el("div","last", L.rec + it.recommendation));
     if (kind === "draft" && it.text) { const d = el("details"); d.append(el("summary",null,L.draftText), el("div","q", it.text)); box.append(d); }
     if (it.last && kind !== "draft") box.append(el("div","last", it.last));
     if (kind === "draft") box.append(el("div","last", (it.checked_at && it.checked_state === "waiting") ? L.checked(it.checked_at) : L.notChecked), el("div","last", L.draftHint));
@@ -281,9 +288,24 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 
     const acts = el("div","acts");
     const cur = sel[id] || {};
+    // 1.8.2: a question shows its options as a list, one per line, and always offers "none of these"
+    const qopts = kind !== "question" ? [] : (Array.isArray(it.options) ? it.options : (typeof it.options === "string" && it.options ? it.options.split(/\n|؛|;/) : [])).map(o => String(o == null ? "" : o).trim()).filter(Boolean);
+    if (qopts.length) {
+      const ol = el("div","opts"); ol.append(el("div","last", L.choose));
+      const rec = String(it.recommendation || "").trim();
+      const pick = (val, other) => () => { const on = cur.action === "answer" && !!cur.other === other && (other || cur.answer === val); if (on) delete sel[id]; else sel[id] = { ...(sel[id] || {}), action: "answer", answer: other ? "" : val, other }; saveDraft(); render(); };
+      for (const o of qopts) {
+        const b = el("button", null, o); b.type = "button";
+        if (rec && (o === rec || o.startsWith(rec + ")") || o.startsWith(rec + ":") || o.startsWith("(" + rec + ")") || o.startsWith(rec + " "))) b.append(el("span","chip", L.recShort));
+        b.setAttribute("aria-pressed", cur.action === "answer" && !cur.other && cur.answer === o ? "true" : "false"); b.onclick = pick(o, false); ol.append(b);
+      }
+      const ob = el("button", null, L.other); ob.type = "button"; ob.setAttribute("aria-pressed", cur.action === "answer" && cur.other ? "true" : "false"); ob.onclick = pick("", true); ol.append(ob);
+      box.append(ol);
+    }
     for (const a of ACTS[kind]) {
       const code = Array.isArray(a) ? a[0] : a, label = L.acts[Array.isArray(a) ? a[1] : a];
       if (code === "accept" && !it.recommendation) continue;
+      if (qopts.length && (code === "accept" || code === "answer")) continue;
       const b = el("button", null, label); b.type = "button";
       b.setAttribute("aria-pressed", cur.action === code ? "true" : "false");
       b.onclick = () => { if (sel[id] && sel[id].action === code) delete sel[id]; else { sel[id] = { ...(sel[id] || {}), action: code }; if (code === "accept") sel[id].answer = it.recommendation || ""; } saveDraft(); render(); };
@@ -316,14 +338,10 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
         f.append(field(L.who, h), field(L.next, t), field(L.hdate, d));
       }
       if (cur.action === "answer") {
-        const opts = Array.isArray(it.options) ? it.options : (typeof it.options === "string" && it.options ? it.options.split(/\n|؛|;/).map(s => s.trim()).filter(Boolean) : []);
-        if (opts.length) {
-          const s = el("select"); s.id = "o-" + id; s.append(el("option", null, L.pick));
-          for (const o of opts) { const op = el("option", null, String(o)); op.value = String(o); s.append(op); }
-          s.value = cur.answer || ""; s.onchange = () => { sel[id].answer = s.value; saveDraft(); updateBar(); };
-          f.append(field(L.option, s));
+        if (qopts.length && !cur.other) {
+          f.append(el("div","last", L.yourAnswer + (cur.answer || "")));
         } else {
-          const a = el("textarea"); a.id = "a-" + id; a.value = cur.answer || ""; a.placeholder = L.ansPh;
+          const a = el("textarea"); a.id = "a-" + id; a.value = cur.answer || ""; a.placeholder = cur.other ? L.otherPh : L.ansPh;
           a.oninput = () => { sel[id].answer = a.value; saveDraft(); updateBar(); };
           f.append(field(L.ans, a));
         }
@@ -334,7 +352,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       ta.placeholder = (opt && !L.reason[cur.action]) ? L.optionalPh : rl[1];
       if (!opt && !(cur.reason || "").trim()) ta.classList.add("need");
       ta.oninput = () => { sel[id].reason = ta.value; ta.classList.toggle("need", !opt && !ta.value.trim()); saveDraft(); updateBar(); };
-      f.append(field(opt ? (L.reason[cur.action] ? rl[0] + " " + L.required : L.optional) : rl[0] + " " + L.required, ta));
+      if (!(cur.action === "answer" && cur.other)) f.append(field(opt ? (L.reason[cur.action] ? rl[0] + " " + L.required : L.optional) : rl[0] + " " + L.required, ta));
       if (L.chips[cur.action]) { const c = el("div","acts"); for (const t of L.chips[cur.action]) { const b = el("button", null, t); b.type = "button"; b.onclick = () => { sel[id].reason = t; saveDraft(); render(); }; c.append(b); } f.append(c); }
       box.append(f);
     }
@@ -416,7 +434,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
     const titles = {}; if (report) for (const [key] of SECTIONS) for (const it of (report[key] || [])) titles[String(it.id)] = it.title;
     const lines = ids.map(k => { const s = sel[k]; const ln = { item: Number(k), action: s.action === "accept" ? "answer" : s.action, reason: (s.reason || "").trim(), title_seen: titles[k] || "" };
       if (s.action === "accept") ln.accepted = true;
-      if (s.date) ln.date = s.date; if (s.holder) ln.holder = s.holder; if (s.title) ln.title = s.title.trim(); if (s.answer) ln.answer = s.answer.trim(); return ln; });
+      if (s.date) ln.date = s.date; if (s.holder) ln.holder = s.holder; if (s.title) ln.title = s.title.trim(); if (s.answer) ln.answer = s.answer.trim(); if (s.other) ln.other = true; return ln; });
     $("submit").disabled = true; status(L.sending);
     try {
       await db.doc("batches/" + bid).set({ id: bid, submitted_at: local, submitted_ms: now.getTime(), lines, status: "pending" });
