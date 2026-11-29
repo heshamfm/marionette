@@ -1030,13 +1030,12 @@ class Run:
         return out
 
     def drafts_unchecked(self, run):
-        """1.8.2: drafts waiting for the owner, made before this run, that this run did not look up in their
-        channel. A draft the run recorded as sent or abandoned is no longer waiting, so it is not listed; one that
+        """1.8.2: drafts waiting for the owner, made before this run (one it made itself is touched by its own
+        creation), that this run did not look up in their channel. A draft the run recorded as sent or abandoned is no longer waiting, so it is not listed; one that
         cannot be seen (a chat with unread messages is never opened) gets a story line saying so."""
-        start = self.one('SELECT started FROM run WHERE thing_id=?', (run,))[0]
         out = []
         for d in self.q("SELECT t.id, t.title FROM followup f JOIN thing t ON t.id=f.thing_id WHERE t.type='draft' "
-                        "AND f.status='ready' AND t.created_at<? ORDER BY t.id", (start,)):
+                        "AND f.status='ready' ORDER BY t.id"):
             if not self.touched_in_run(d['id'], run):   # a check, a fate, or a story line saying why it could not be seen
                 out.append({'id': d['id'], 'title': d['title']})
         return out
