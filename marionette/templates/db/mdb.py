@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Marionette by Hesham Elmahdy (github.com/heshamfm): the database door, version 1.8.1.
+"""Marionette by Hesham Elmahdy (github.com/heshamfm): the database door, version 1.9.
 
 This program is the only door for writing to the Marionette database.
 - Judgment (which action is needed, and why) belongs to the user or to Claude.
@@ -46,7 +46,7 @@ NO_VERDICT = 'none'
 ACTIVE = ('open', 'deferred', 'new', 'scheduled', 'shown', 'ready', 'reported', 'in_progress')
 WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 SESSIONS_CHANNEL = 'Claude sessions'
-VERSION = '1.8.3'   # the Marionette release these programs belong to (meta "marionette_version")
+VERSION = '1.9'   # the Marionette release these programs belong to (meta "marionette_version")
 # the follow-up items proper; every one that is alive carries a due date or a next check (1.7)
 ITEM_TYPES = ('commitment', 'reply_needed', 'decision_needed', 'for_info')
 ALIVE_ITEM = ('open', 'deferred', 'new')
@@ -455,7 +455,8 @@ class Door:
         tid = self.new_thing(ty, p.get('title'), p.get('area_id'), p.get('project_id'))
         status = initial or self.ctx['rule']['to_status']
         self.conn.execute('INSERT INTO followup(thing_id,status,holder_id,due,next_check,details) '
-                          'VALUES(?,?,?,?,?,?)', (tid, status, p['holder'], p.get('due'), p.get('next_check'),
+                          'VALUES(?,?,?,?,?,?)', (tid, status, p['holder'], p.get('due'),
+                                                  self.work_date(p.get('next_check')),
                                                   json.dumps(d, ensure_ascii=False)))
         self.audit(tid, 'create', 'followup.status', None, status)
         self.audit(tid, 'create', 'followup.holder_id', None, p['holder'])
@@ -491,9 +492,10 @@ class Door:
                               'there is none) and/or "next_check" (when Marionette looks again)')
             if p['title'] != self.thing(tid)['title']:
                 self.set('thing', tid, 'title', p['title'])
+                self.drafts_follow(tid, p['title'])
             for k in ('due', 'next_check'):
                 if k in p:
-                    self.set('followup', tid, k, p[k] or None)
+                    self.set('followup', tid, k, (self.work_date(p[k]) if k == 'next_check' else p[k]) or None)
         self.set('followup', tid, 'holder_id', p['holder'])
         self.ensure_dated(tid)
 
@@ -515,8 +517,27 @@ class Door:
                 raise Refused('this quote already moved the next check of 3 other items in this run: that is a bulk '
                               'sweep. Look this item up live (its counterparty, its thread, its record) and quote '
                               'what was found or not found for THIS item')
-        self.set('followup', tid, 'next_check', p.get('next_check'))
+        self.set('followup', tid, 'next_check', self.work_date(p.get('next_check')))
         self.ensure_dated(tid)
+
+    def work_date(self, v):
+        """1.9 (the first owner, 2026-11-27: "How is it the 28th of November? That's a Saturday."): a next check is the
+        day Marionette looks again, so it never falls on a day off; a later day off moves to the next working day.
+        Today or earlier is kept as given. A due date is never moved: it may be a date set outside (a renewal)."""
+        if not v or len(str(v)) < 10:
+            return v
+        try:
+            d = datetime.date.fromisoformat(str(v)[:10])
+        except ValueError:
+            return v
+        if d <= datetime.date.fromisoformat(self.now()[:10]):
+            return v
+        wd = self.workdays()
+        k = 0
+        while WEEKDAYS[d.weekday()] not in wd and k < 7:
+            d += datetime.timedelta(days=1)
+            k += 1
+        return d.isoformat() + str(v)[10:]
 
     def ensure_dated(self, tid):
         """An alive item always carries a due date or a next check, so it can never drop out of sight (1.7)."""
@@ -562,19 +583,25 @@ class Door:
 
     def a_complete(self, tid, p):
         reason = p.get('close_reason', 'done')
-        if reason not in ('done', 'handed_over', 'not_needed'):
-            raise Refused('close reason is done, handed_over or not_needed (merging has its own action)')
+        if reason not in ('done', 'handed_over', 'not_needed', 'handed_to_session'):
+            raise Refused('close reason is done, handed_over, not_needed or handed_to_session (merging has its own '
+                          'action)')
         if reason == 'handed_over':
             self.require(p, 'to_party')
             self.party(p['to_party'])
             self.add_link(tid, p['to_party'], 'handed_over_to')
+        if reason == 'handed_to_session':
+            # 1.9: the owner follows it in its own session; the table's close reasons are kept as they are, so it is
+            # closed as done and the details say where it went
+            self.set_detail(tid, 'closed_as', 'handed_to_session')
+            reason = 'done'
         self.set('followup', tid, 'close_reason', reason)
 
     def a_reopen(self, tid, p):
         self.set('followup', tid, 'close_reason', None)
         for k in ('due', 'next_check'):
             if p.get(k):
-                self.set('followup', tid, k, p[k])
+                self.set('followup', tid, k, self.work_date(p[k]) if k == 'next_check' else p[k])
 
     def a_merge(self, tid, p):
         g = self.ctx['grp']
@@ -632,6 +659,15 @@ class Door:
 
     def a_mark_seen(self, tid, p):
         pass
+
+    def a_auto_close(self, tid, p):
+        """1.9 (the first owner, 2026-12-04: "it closes on its own after it appears twice, unless I click a button"): a
+        for-information item closes by itself once it was shown in two reports. The program checks the count."""
+        n = self.one("SELECT COUNT(DISTINCT run_id) FROM audit WHERE thing_id=? AND action='show' AND run_id IS NOT "
+                     "NULL", (tid,))[0]
+        if n < 2:
+            raise Refused(f'shown in {n} report(s): a for-information item closes by itself only after two')
+        self.set_detail(tid, 'closed_by', 'shown twice')
 
     def a_convert(self, tid, p):
         new_type = p.get('new_type')
@@ -704,6 +740,17 @@ class Door:
     def a_mark_sent_edited(self, tid, p):
         if 'sent_text' in p:
             self.set_details('followup', tid, {'sent_text': p['sent_text']})
+        if p.get('lesson'):
+            self.set_details('followup', tid, {'lesson': p['lesson'], 'lesson_at': self.now()[:16]})
+
+    def a_learn(self, tid, p):
+        """1.9: the text the owner sent was compared with the draft; what he changed is kept as a lesson for the drafts
+        that come next (mrun.py lessons lists them)."""
+        self.require(p, 'lesson')
+        ch = {'lesson': p['lesson'], 'lesson_at': self.now()[:16]}
+        if p.get('sent_text'):
+            ch['sent_text'] = p['sent_text']
+        self.set_details('followup', tid, ch)
 
     def a_abandon(self, tid, p):
         if self.ctx['actor'] == 'claude' and self.thing(tid)['created_by'] != 'claude':
@@ -836,6 +883,20 @@ class Door:
     def a_rename(self, tid, p):
         self.require(p, 'title')
         self.set('thing', tid, 'title', p['title'])
+        self.drafts_follow(tid, p['title'])
+
+    DRAFT_PREFIX = {'en': 'Draft: ', 'ar': 'مسودة: '}
+
+    def drafts_follow(self, tid, title):
+        """1.9: a waiting draft is titled after the item it serves; when that item is renamed (or handed over with a new
+        title) the draft's title follows, so the owner never sees the old title on the draft."""
+        pre = self.DRAFT_PREFIX.get(self.meta('language', 'en'), self.DRAFT_PREFIX['en'])
+        for d in self.conn.execute("SELECT t.id, t.title FROM followup f JOIN thing t ON t.id=f.thing_id WHERE "
+                                   "t.type='draft' AND f.status='ready' AND json_extract(f.details,'$.serves')=?",
+                                   (tid,)).fetchall():
+            new = pre + title[:100]
+            if d['title'] != new:
+                self.set('thing', d['id'], 'title', new)
 
     def a_archive(self, tid, p):
         pass

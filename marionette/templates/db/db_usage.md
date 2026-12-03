@@ -1,6 +1,6 @@
 # The Marionette database: how runs, jobs and sessions read and write it
 
-Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.8.3. This file is the home of every rule on HOW to read
+Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9. This file is the home of every rule on HOW to read
 and write the database. What to do and when stays in MANUAL.md, channels.md and jobs/. When this file exists in
 tools/, the memory is the database: the marionette skill sends every read and every write here.
 
@@ -197,3 +197,60 @@ because a rule asked the run to read them and nothing made it. Now the program d
   or number, so the owner picks from the list without reading the question again. --recommend is exactly one of them.
 - Never add "other" or "none" as an option: the page always offers "none of these: I will write my own answer", and
   the answer then says the owner chose none of the options.
+
+## Look it up, never ask what the owner did (1.9)
+- ask refuses a question about something the owner did that a channel shows (did you send, reply, accept, sign, pay,
+  upload; a draft that is gone). Look it up in sent mail and drafts, the calendar, the chat or the business system and
+  record what was found. A draft gone from the mail unsent: act abandon --params '{"reason": "...", "gone_from_mail":
+  true}' with evidence of where it was looked for; no question. Only when no channel can show it: --not-in-channels
+  "<where it was looked up and why it cannot be seen there>".
+- ask refuses the same question twice, and a second question about an item whose question the owner already answered
+  (act on the answer), unless something new happened: --new-facts "<what is new>". One open question per item.
+- new-item refuses a for-information item whose source is something the owner did himself (a message he sent, an
+  invitation he accepted): record it as a story line on the item it concerns. A source is the owner's when its
+  details say "direction": "outgoing" or its sender is one of the owner's addresses.
+
+## What the owner reads is complete, short, and opens what it asks (1.9)
+- new-item, ask, a renamed or handed-over title and the run message (panel-data --message) are refused when they send
+  the owner to a message or file without giving it ("see the message of 26 November"): put the content itself, or its
+  https link or full file path.
+- A title is at most 240 characters; every line of an item's details, a question or the run message at most 400:
+  write short lines and points, one idea per line.
+- An item that asks the owner to sign in or open a page carries the page in details "open_url" (https); the panel shows
+  it as a button that opens it. A run that can open the page in the owner's browser does so and says it did.
+
+## Days off, postponed items, sessions (1.9)
+- A next check that falls on a day off (meta workdays) moves to the next working day; today or earlier is kept. A due
+  date is never moved; the brief and the panel mark one that falls on a day off, so a system date (a renewal) is not
+  read as a working appointment.
+- An item the owner postponed (status deferred, due in the future) is out of ON THE USER, out of CHECKS DUE and out of
+  the panel's lists until its date; the brief and the panel list it apart, hidden until then.
+- A session the owner opens and a scheduled run never hold each other back (run-start). Two scheduled runs still never
+  overlap.
+
+## For-information items close by themselves (1.9)
+- panel-data --run R records each open for-information item as shown in this run's report. One already shown in two
+  earlier reports is closed by the program (auto_close) at the next refresh. The owner's "seen" closes it sooner.
+  Pass --run at every refresh of a periodic run.
+
+## Drafts sent after editing, and lessons (1.9)
+- The panel has "I sent it after editing". The program records it and opens an item for Marionette: find the sent
+  message, compare it with the draft, and record what the owner changed: act --item <draft> --action learn --params
+  '{"sent_text": "<full sent text>", "lesson": "<what he changed, as a rule for the next drafts>"}'. A run that finds
+  a draft sent with changes by itself does the same after mark_sent_edited.
+- mrun.py lessons lists these lessons, newest first: read them before writing any draft.
+- A waiting draft's title follows the item it serves when that item is renamed or handed over. A draft link the mail
+  tool wrapped in https://www.google.com/url?q=... is stored as its target.
+
+## An item followed in its own session (1.9)
+- The panel has "I follow it in its own session". The item closes (close reason handed_to_session; a for-information
+  item is marked seen), the program writes the prompt for that session to outputs/<time>_session_<item>.md (the item,
+  its story with every source, links, files, drafts, related open items, what is left), and opens an item for
+  Marionette to check the prompt and add anything missing. The panel lists the prompts of the last 7 days with a copy
+  button. mrun.py session-prompt --item I writes one on request.
+- The topic stays closed: a new source about it is added as a story line to the closed item, not opened again, unless
+  the owner reopens it.
+
+## Decision numbers (1.9)
+- The end-of-run check names a decision number used for two decisions in decisions.md (from meta
+  decision_file_rule_from on), until a correction line ("- correction ..." or "- تصحيح ...") names it.

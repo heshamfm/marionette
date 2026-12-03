@@ -1,5 +1,64 @@
 # Changelog
 
+## 1.9 (2026-12-04)
+
+### Why this release exists
+
+Between 27 November and 3 December 2026 the first owner wrote his remarks on the panel, item by item. They come down to
+a few faults that rules alone had not stopped:
+
+- Marionette asked him what he had done ("did you send it?", "the draft is gone from your drafts"), although it reads
+  his mail: "You shouldn't ask me what I did. You should check the email"; and asked again what he had answered: "This
+  is a duplicate. I already answered this."
+- It told him back what he did himself, as items to mark seen: "If I am the one who did the action, you don't need to
+  tell me what I did."
+- Texts sent him to "the message of 26 November" without giving it ("I'm not a computer here. You should give me all
+  the information"), came as long paragraphs, and asked him to sign in without opening the page ("If you want me to log
+  in, then open them").
+- A check date fell on a Saturday; an item he postponed kept appearing; a long session kept a periodic run from
+  starting.
+- The panel had no way to say "I sent it after editing", and no way to say "I follow this in its own session" and get
+  the prompt for that session: "add a button that closes the topic in Marionette and provides a prompt to take it to its
+  own Cowork session."
+- For-information items stayed open until he pressed "seen": he chose that they close by themselves after appearing
+  twice, unless he presses sooner.
+- One decision number was given to two decisions.
+
+As in 1.8, each fault gets a guard in the program, so a busy run cannot skip it.
+
+### What changed
+
+- `mrun.py ask` refuses a question about what the owner did that a channel shows (with `--not-in-channels` when none
+  can), the same question twice, and a second question about an item whose question was answered (with `--new-facts`
+  when something is new). One open question per item.
+- `mrun.py new-item` refuses a for-information item whose source is the owner's own action; refuses a text that refers
+  to a message or file without giving it, a title over 240 characters, a details line over 400; and an item asking the
+  owner to sign in or open a page without `open_url`. Titles given to `rename` and `hand_over` are checked too, and
+  `panel-data --message` checks the run message.
+- The door moves a next check that falls on a day off to the next working day (a due date is never moved); the brief
+  and the panel mark a due date on a day off.
+- A postponed item (deferred, due in the future) is out of ON THE USER, CHECKS DUE and the panel's lists until its date,
+  and listed apart.
+- `run-start`: a session and a scheduled run never hold each other back; two scheduled runs still never overlap.
+- Panel: "I sent it after editing" (door action `mark_sent_edited` by the owner; an item for Marionette to compare the
+  sent text and record a lesson with the new action `learn`; `mrun.py lessons` lists them); "I follow it in its own
+  session" (the item closes, `closed_as: handed_to_session`; the program writes the session prompt to
+  `outputs/<time>_session_<item>.md`, the panel lists it with a copy button; `mrun.py session-prompt` writes one on
+  request); postponed items in their own collapsed section; a day off marked; a page to open shown as a button;
+  for-information items show how many reports they appeared in.
+- `panel-data --run R` records each for-information item as shown, and closes (new action `auto_close`) one already
+  shown in two earlier reports.
+- A waiting draft's title follows its item when the item is renamed or handed over. A draft link wrapped in a
+  `google.com/url` redirect is stored as its target.
+- The end-of-run check names a decision number used twice in decisions.md until a correction line names it. Being shown
+  in a report no longer counts as handling an item's check.
+- `upgrade.py`: the hashes of 1.8.3 and the rules of 1.9 to propose (`upgrades/1.9.md`).
+
+### Upgrading
+
+Replace the skill folder, run the upgrade (programs and three permission lines; no data change), publish the page
+again, and pass `--run` to every `panel-data` of a periodic run. The guards apply from the upgrade on.
+
 ## 1.8.3 (2026-11-29)
 
 ### Why this release exists

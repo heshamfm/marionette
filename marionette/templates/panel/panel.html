@@ -96,7 +96,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 </div>
 
 <script>
-/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such).
+/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such; 1.9: "I sent it after editing", "I follow it in its own session" with the prompt to copy, postponed items hidden until their date, a day off marked, a for-information item closes by itself after two reports).
    Data: report/current (written by Marionette with mrun.py panel-data); batches/<id> (written here on Submit,
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
@@ -113,13 +113,14 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       barOk: (n) => `${n} selected and ready.`, empty: "No data yet. Marionette writes it at its next periodic run, then the items appear with their buttons.",
       nothing: "Nothing here now.", runMsg: "The full run message", jobs: "Job outputs today", gate: "End-of-run check",
       sections: { late: "Your late commitments", on_you: "Waiting for you now", questions: "Questions for your decision", drafts: "Drafts waiting for you",
-        delegated: "Delegated to Marionette", for_info: "For information", waiting: "Waiting on others", done: "Done today" },
+        delegated: "Delegated to Marionette", for_info: "For information", waiting: "Waiting on others", done: "Done today",
+        postponed: "Postponed, hidden until their date", prompts: "Prompts for your own sessions" },
       acts: { done: "Done", strike: "Strike it out: I will not do it", not_needed: "Ended another way", postpone: "Postpone",
         delegate_full: "Marionette decides and does it", delegate_ask: "Marionette prepares it and comes back to me", custom: "Custom instructions",
         hand_over: "Hand it to someone", note: "Note only", seen: "Seen", accept: "Agree with the recommendation", answer: "Another answer",
         sent_as_is: "I sent it as is", discarded: "I discarded it", take_back: "Take it back", strike_short: "Strike it out",
         delegate_info: "Marionette checks and comes back", decide: "You decide", follow: "Marionette follows it up", new_instr: "New instructions", more: "More instructions",
-        change_holder: "Change who holds it" },
+        change_holder: "Change who holds it", sent_edited: "I sent it after editing", own_session: "I follow it in its own session" },
       reason: { delegate_full: ["Your instructions to Marionette", "What exactly do you want?"], delegate_ask: ["What should it prepare?", "For example: read the offer and tell me what you think before any reply"],
         take_back: ["Why take it back?", "For example: I will handle it myself"], custom: ["Your instructions to Marionette", "Write exactly what you want. It applies to this item only; a standing rule is asked about first."],
         hand_over: ["Your note", "For example: agreed in today's meeting"], not_needed: ["How did it end?", "For example: a colleague handled it by phone"],
@@ -128,7 +129,10 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       fileHead: "The file (click to open)", copy: "Copy the path", copied: "Copied", howOpen: "No Drive copy yet (the next run makes one). Meanwhile: in Finder press Cmd+Shift+G and paste the path.", copyOf: "Drive copy of the file as it was at ",
       notLocal: "Not in your Cowork folder: open it from the message or Drive link of this item.",
       openDraft: "Open the draft", checked: (t) => `Checked ${t}: still in your drafts, not sent.`, notChecked: "Not looked up yet; the next run checks whether it was sent.",
-      draftHint: "Marionette finds out by itself whether a draft was sent. Use the two buttons only to correct it.",
+      draftHint: "Marionette finds out by itself whether a draft was sent. Use these buttons only to correct it.",
+      dayOff: (d) => `day off (${d})`, shown: (n) => `shown ${n} of 2 times; closes by itself after the second`,
+      openPage: "Open the page", copyPrompt: "Copy the prompt", promptFile: "Saved in: ", ownHint: "Closes it here. Marionette writes the full prompt for the new session; it appears under \"Prompts for your own sessions\" after the next run.",
+      until: "hidden until ", days: { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" },
       chips: { done: ["I did it myself", "Done in a meeting", "Done by phone or chat"], strike: ["Not important", "Not mine", "I will not work on it"],
         not_needed: ["Someone else handled it", "Things changed"], seen: ["Read it"], sent_as_is: ["Sent it"], discarded: ["No longer suitable", "Replied another way"],
         accept: ["Agreed"], postpone: ["Not now", "Waiting for something first"] },
@@ -149,13 +153,14 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       barOk: (n) => `${n} مختارة وجاهزة للإرسال.`, empty: "لا بيانات بعد. يكتبها ماريونيت في تشغيله الدوري التالي، ثم تظهر البنود بأزرارها.",
       nothing: "لا شيء هنا الآن.", runMsg: "رسالة التشغيل كاملة", jobs: "مخرجات أعمال اليوم", gate: "فحص نهاية التشغيل",
       sections: { late: "التزاماتك المتأخرة", on_you: "عليك الآن", questions: "أسئلة تنتظر قرارك", drafts: "مسودات تنتظرك",
-        delegated: "فوّضتَها لماريونيت", for_info: "للعلم", waiting: "بانتظار الآخرين", done: "تم اليوم" },
+        delegated: "فوّضتَها لماريونيت", for_info: "للعلم", waiting: "بانتظار الآخرين", done: "تم اليوم",
+        postponed: "مؤجلة، مخفية حتى موعدها", prompts: "نصوص لجلساتك المستقلة" },
       acts: { done: "أُنجز", strike: "اشطبه: لن أعمل عليه", not_needed: "انتهى من طريق آخر", postpone: "أجِّل",
         delegate_full: "ماريونيت يقرر وينفّذ", delegate_ask: "ماريونيت يحضّره ويرجع إليّ", custom: "تعليمات خاصة",
         hand_over: "سلِّمه لشخص", note: "ملاحظة فقط", seen: "اطّلعتُ عليه", accept: "موافق على المقترح", answer: "جواب آخر",
         sent_as_is: "أرسلتُها كما هي", discarded: "تخلّصتُ منها", take_back: "أسترجعه لنفسي", strike_short: "اشطبه",
         delegate_info: "ماريونيت يتحقق ويرجع إليّ", decide: "قرّر أنت", follow: "ماريونيت يتابعه بنفسه", new_instr: "تعليمات جديدة", more: "توجيه إضافي",
-        change_holder: "غيّر صاحب الخطوة" },
+        change_holder: "غيّر صاحب الخطوة", sent_edited: "أرسلتُها بعد التعديل", own_session: "أتابعه في جلسة مستقلة" },
       reason: { delegate_full: ["توجيهاتك لماريونيت", "ماذا تريد بالضبط؟"], delegate_ask: ["ماذا يحضّر لك؟", "مثل: اقرأ العرض وقل لي رأيك قبل أي رد"],
         take_back: ["لماذا تسترجعه؟", "مثل: سأتولاه بنفسي"], custom: ["تعليماتك لماريونيت", "اكتب ما تريده بالضبط. يُنفَّذ على هذا البند وحده، وإن كان قاعدة عامة يُسأل عنها أولًا."],
         hand_over: ["ملاحظتك", "مثل: اتفقنا في اجتماع اليوم"], not_needed: ["كيف انتهى؟", "مثل: تولاه زميل بالهاتف"],
@@ -164,7 +169,10 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       fileHead: "الملف (اضغط لفتحه)", copy: "انسخ المسار", copied: "نُسخ", howOpen: "لا نسخة في Drive بعد (يصنعها التشغيل التالي). وإلى ذلك: في Finder اضغط Cmd+Shift+G والصق المسار.", copyOf: "نسخة Drive من الملف كما كان في ",
       notLocal: "ليس في مجلد Cowork على جهازك: افتحه من رسالة البند أو رابط Drive.",
       openDraft: "افتح المسودة", checked: (t) => `فُحصت ${t}: ما زالت في مسوداتك ولم تُرسل.`, notChecked: "لم تُفحص بعد؛ التشغيل التالي يتحقق هل أُرسلت.",
-      draftHint: "ماريونيت يعرف وحده هل أُرسلت المسودة. استعمل الزرين للتصحيح فقط.",
+      draftHint: "ماريونيت يعرف وحده هل أُرسلت المسودة. استعمل هذه الأزرار للتصحيح فقط.",
+      dayOff: (d) => `يوم عطلة (${d})`, shown: (n) => `ظهر ${n} من مرتين، ويُغلق وحده بعد الثانية`,
+      openPage: "افتح الصفحة", copyPrompt: "انسخ النص", promptFile: "محفوظ في: ", ownHint: "يُغلق هنا. يكتب ماريونيت نص الجلسة الجديدة كاملًا، ويظهر تحت «نصوص لجلساتك المستقلة» بعد التشغيل التالي.",
+      until: "مخفي حتى ", days: { sun: "الأحد", mon: "الاثنين", tue: "الثلاثاء", wed: "الأربعاء", thu: "الخميس", fri: "الجمعة", sat: "السبت" },
       chips: { done: ["أنجزتُه بنفسي", "تم في اجتماع", "تم بالهاتف أو المحادثة"], strike: ["غير مهم", "لا يخصني", "لن أعمل عليه"],
         not_needed: ["تولاه غيري", "تغير الوضع"], seen: ["قرأتُه"], sent_as_is: ["أرسلتُها"], discarded: ["لم تعد مناسبة", "رددتُ بطريق آخر"],
         accept: ["موافق"], postpone: ["ليس الآن", "أنتظر شيئًا أولًا"] },
@@ -191,18 +199,18 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 
   // what each kind of item may do; the door decides in the end, and a refusal comes back beside the item
   const ACTS = {
-    mine: ["done","strike","not_needed","postpone","delegate_full","delegate_ask","custom","hand_over","note"],
-    info: ["seen",["delegate_ask","delegate_info"],"custom","note"],
-    question: ["accept","answer",["delegate_full","decide"],"note"],
-    draft: ["sent_as_is","discarded","custom"],
-    waiting: ["done",["strike","strike_short"],"not_needed","postpone",["delegate_full","follow"],"custom",["hand_over","change_holder"],"note"],
-    delegated: ["take_back","done",["strike","strike_short"],["custom","new_instr"],["note","more"]],
+    mine: ["done","strike","not_needed","postpone","delegate_full","delegate_ask","custom","hand_over","own_session","note"],
+    info: ["seen",["delegate_ask","delegate_info"],"custom","own_session","note"],
+    question: ["accept","answer",["delegate_full","decide"],"own_session","note"],
+    draft: ["sent_as_is","sent_edited","discarded","custom"],
+    waiting: ["done",["strike","strike_short"],"not_needed","postpone",["delegate_full","follow"],"custom",["hand_over","change_holder"],"own_session","note"],
+    delegated: ["take_back","done",["strike","strike_short"],["custom","new_instr"],"own_session",["note","more"]],
   };
   const SECTIONS = [["late","mine",true],["on_you","mine",true],["questions","question",true],["drafts","draft",true],
-                    ["delegated","delegated",true],["for_info","info",true],["waiting","waiting",false]];
+                    ["delegated","delegated",true],["for_info","info",true],["waiting","waiting",false],["postponed","mine",false]];
   // 1.8.2 (the first owner, 2026-11-27): the remark is optional for every action; one or two may become required later
   const OPTIONAL = new Set(["done","strike","seen","sent_as_is","discarded","postpone","accept","take_back",
-                            "not_needed","hand_over","note","delegate_full","delegate_ask","custom","answer"]);
+                            "not_needed","hand_over","note","delegate_full","delegate_ask","custom","answer","sent_edited","own_session"]);
 
   // quick postpone times in the owner's zone and working week
   function zoneNow(tz) { const p = new Intl.DateTimeFormat("en-CA",{timeZone:tz||"UTC",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date()); const g = t => Number(p.find(x => x.type === t).value); return new Date(Date.UTC(g("year"), g("month")-1, g("day"), g("hour") % 24, g("minute"))); }
@@ -252,6 +260,9 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
     const tl = it.type_label || it.type_ar; if (tl) meta.append(el("span","chip", tl));
     if (it.late) meta.append(el("span","chip late", L.late));
     if (it.due) meta.append(el("span","chip", L.due + it.due));
+    if (it.due_day_off) meta.append(el("span","chip late", L.dayOff(L.days[it.due_day_off] || it.due_day_off)));
+    if (it.hidden_until) meta.append(el("span","chip", L.until + it.hidden_until));
+    if (kind === "info" && it.shown != null) meta.append(el("span","chip", L.shown(Math.max(1, Math.min(2, it.shown)))));
     if (it.age_days != null) meta.append(el("span","chip", it.age_days === 0 ? L.today : L.ago(it.age_days)));
     if ((kind === "waiting" || kind === "delegated") && it.holder) meta.append(el("span","chip", L.at + it.holder));
     if (kind === "draft" && it.to) meta.append(el("span","chip", L.to + [].concat(it.to).join(", ")));
@@ -262,12 +273,13 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       return box;
     }
     if (kind === "question" && it.question) box.append(el("div","q", it.question));
+    if (kind !== "question" && kind !== "draft" && it.summary) box.append(el("div","q", it.summary));
     if (kind === "question" && it.recommendation && !(Array.isArray(it.options) && it.options.length)) box.append(el("div","last", L.rec + it.recommendation));
     if (kind === "draft" && it.text) { const d = el("details"); d.append(el("summary",null,L.draftText), el("div","q", it.text)); box.append(d); }
     if (it.last && kind !== "draft") box.append(el("div","last", it.last));
     if (kind === "draft") box.append(el("div","last", (it.checked_at && it.checked_state === "waiting") ? L.checked(it.checked_at) : L.notChecked), el("div","last", L.draftHint));
     const link = safeUrl(it.link);
-    if (link) { const a = el("a",null, kind === "draft" ? L.openDraft : L.open); a.href = link; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
+    if (link) { const a = el("a",null, kind === "draft" ? L.openDraft : (safeUrl(it.open_url) ? L.openPage : L.open)); a.href = link; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
     if (Array.isArray(it.files) && it.files.length) {
       const fb = el("div","files"); fb.append(el("div","last", L.fileHead));
       for (const fi of it.files) {
@@ -327,6 +339,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
         if (cur.date) f.append(el("div","last", L.backOn + cur.date));
       }
       if (["delegate_full","delegate_ask","custom"].includes(cur.action)) f.append(el("div","last", L.hint));
+      if (cur.action === "own_session") f.append(el("div","last", L.ownHint));
       if (cur.action === "accept" && cur.answer) f.append(el("div","last", L.yourAnswer + cur.answer));
       if (cur.action === "hand_over") {
         const h = el("input"); h.type = "email"; h.id = "h-" + id; h.placeholder = L.whoPh; h.value = cur.holder || ""; h.dir = "ltr";
@@ -379,6 +392,18 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       if (!list.length) body.append(el("div","empty", L.nothing));
       for (const it of list) body.append(renderItem(it, kind, false));
       root.append(section(L.sections[key], list.length, open || list.some(x => sel[String(x.id)]), body));
+    }
+    if (Array.isArray(report.session_prompts) && report.session_prompts.length) {
+      const body = el("div","list");
+      for (const sp of report.session_prompts) {
+        const b = el("div","item"); b.append(el("div","t", sp.title || ""));
+        if (sp.file) b.append(el("div","last", L.promptFile + sp.file));
+        const d = el("details"); d.append(el("summary",null,L.copyPrompt)); const pre = el("pre","msg", sp.text || ""); d.append(pre); b.append(d);
+        const row = el("div","acts"); const cb = el("button", null, L.copyPrompt); cb.type = "button";
+        cb.onclick = async () => { try { await navigator.clipboard.writeText(sp.text || ""); cb.textContent = L.copied; } catch (e) { const rg = document.createRange(); rg.selectNodeContents(pre); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); d.open = true; } };
+        row.append(cb); b.append(row); body.append(b);
+      }
+      root.append(section(L.sections.prompts, report.session_prompts.length, true, body));
     }
     if (Array.isArray(report.jobs) && report.jobs.length) {
       const body = el("div","list");

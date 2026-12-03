@@ -55,7 +55,7 @@ def con():
 
 
 check('a new database records release 1.8 and dates its guards',
-      mdb.VERSION.startswith('1.8') and door.meta('unclassified_guard_since') and door.meta('marionette_party_id'))
+      tuple(int(x) for x in mdb.VERSION.split('.')) >= (1, 8) and door.meta('unclassified_guard_since') and door.meta('marionette_party_id'))
 rc, out, _ = mr('run-start', '--kind', 'session')
 R = str(out['run'])
 rc, out, _ = mr('record', '--run', R, '--channel', 'Claude sessions', '--type', 'session', '--external-id', 's1.md',

@@ -80,6 +80,7 @@ ACTION_AR = {
     'start_work': 'بدء العمل على المشكلة', 'resolve': 'حل المشكلة', 'append': 'إضافة نص إلى المشكلة',
     'retract_evidence': 'سحب سطر قصة مكرر دون حذفه',
     'check': 'فحص المسودة في قناتها: ما زالت تنتظر',
+    'auto_close': 'إغلاق تلقائي بعد ظهوره في تقريرين', 'learn': 'حفظ ما عدّله صاحب النظام درسًا للمسودات',
 }
 
 U, C, P = 'user', 'claude', 'program'
@@ -124,6 +125,8 @@ A(R('decision_needed', 'record_decision', [C, U], OPEN, to='done'))
 A(R('for_info', 'create', [C, U], to='new'))
 A(R('for_info', 'show', [P, C], ('new',), evidence_for=()))
 A(R('for_info', 'mark_seen', [U], ('new',), to='seen'))
+# 1.9: shown in two reports and not pressed, it closes by itself
+A(R('for_info', 'auto_close', [P], ('new',), to='seen', evidence_for=()))
 A(R('for_info', 'convert', [U, C], ('new', 'seen')))
 A(R('for_info', 'assign', [C, U], ('new',)))
 # a for-information thing still new keeps its next-step holder and dates current,
@@ -154,6 +157,9 @@ A(R('draft', 'check', [C, P], ('ready',), evidence_for=()))   # 1.8.2: looked up
 A(R('draft', 'send', [U, C], ('ready',), to='sent_as_is', evidence_for=()))
 A(R('draft', 'mark_sent_as_is', [C, P], ('ready',), to='sent_as_is', evidence_for=()))
 A(R('draft', 'mark_sent_edited', [C, P], ('ready',), to='sent_edited', evidence_for=()))
+# 1.9: the owner says on the panel he sent it after editing; Claude then keeps what he changed as a lesson
+A(R('draft', 'mark_sent_edited', [U], ('ready',), to='sent_edited'))
+A(R('draft', 'learn', [C], ('sent_edited', 'sent_as_is'), evidence_for=()))
 A(R('draft', 'abandon', [U, C], ('ready',), to='abandoned', evidence_for=()))
 # Deferred check
 A(R('deferred_check', 'create', [C, U], to='scheduled'))

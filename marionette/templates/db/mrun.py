@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.8.1.
+"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.9.
 
 What the scheduled runs and the sessions use in an installation that keeps its memory in the database,
 instead of editing the files (index.tsv, items/, drafts.tsv, questions.md, reminders/, data/disposition.tsv,
@@ -56,6 +56,11 @@ Usage (DB defaults to $MARIONETTE_DB, else ../db/marionette.db beside this progr
  1.8.2
   mrun.py draft ... [--link URL]                             the link the mail tool gave for the draft
   mrun.py draft-check --run ID --item DRAFT [--link URL]     looked up in its channel: still there, unsent
+ 1.9
+  mrun.py panel-data ... [--run ID]                          with --run: shows each for-information item, and closes
+                                                             one already shown in two reports
+  mrun.py lessons [--limit N]                                what the owner changed in sent drafts: read before drafting
+  mrun.py session-prompt --run ID --item I                   the text to continue an item in its own session
  WHO is "me", a party number, or an email address of a recorded party.
 """
 import argparse
@@ -129,6 +134,15 @@ TEXT = {
   'fu_none': 'nothing typed', 'fu_other': ' The owner chose none of the options offered and wrote this answer.',
   'panel_left': 'Item {i} came from the panel in this run and nothing was recorded on it afterwards. Do it now, or record on it what was done and what remains: {t}',
   'draft_unchecked': 'Draft {i} waits for the owner and this run did not look it up in its channel. Look, then record what was found (draft-check when it is still there, mark_sent_as_is or mark_sent_edited when it was sent): {t}',
+  'dup_decision': 'Decision number {d} is used for {n} different decisions in decisions.md: add a correction line naming {d} and the new number of the later one',
+  'info_shown': 'A for-information item was shown in two reports and is still open: {i} {t}',
+  'a_sent_edited': 'sent after editing', 'a_own_session': 'followed in its own session',
+  'tag_sent_edited': '[sent after editing] ', 'tag_own_session': '[own session] ',
+  'fu_sent_edited': 'The owner sent this draft after editing it. Find the sent message in the mail tool (sent mail, same thread or recipients, after the draft was made), compare it with the draft text, and record on the draft with act --action learn --params {{"sent_text": "<the full sent text>", "lesson": "<what he changed, as a rule for the next drafts>"}}. Then complete this item.',
+  'fu_own_session': 'The owner follows this topic in its own session. The program wrote the prompt for that session to {f}. Check it against the item: add every link, file path, thread and draft the item rests on that is missing, rewrite the file, and complete this item. The topic stays closed in Marionette unless the owner reopens it.',
+  'weekend': 'falls on a day off ({d})', 'h_postponed': '## Postponed by the owner, hidden until their date ({n})',
+  'sp_title': '# Continue in its own session: {t}', 'sp_intro': 'You are continuing a topic that was followed in Marionette, the follow-up system of {u}. It is now worked on in this session only. Below is everything Marionette recorded on it. Read it all before acting, check the live systems for anything newer, and never send a message in {u}\'s name: write drafts.',
+  'sp_item': '## The topic', 'sp_story': '## What happened, in order (each line quotes its source)', 'sp_files': '## Files', 'sp_links': '## Links', 'sp_drafts': '## Drafts', 'sp_related': '## Related items still open', 'sp_ask': '## What is left',
  },
  'ar': {
   'you': 'أنت', 'open': 'مفتوح', 'waiting': 'بانتظار رد الآخرين', 'not_needed': 'أُغلق دون إجراء',
@@ -182,6 +196,15 @@ TEXT = {
   'fu_none': 'لم يكتب شيئًا', 'fu_other': ' لم يختر صاحب النظام أيًّا من الخيارات المعروضة وكتب هذه الإجابة.',
   'panel_left': 'البند {i} جاء من اللوحة في هذا التشغيل ولم يُسجَّل عليه شيء بعدها. نفّذه الآن، أو سجّل عليه ما نُفذ وما بقي: {t}',
   'draft_unchecked': 'المسودة {i} تنتظر صاحب النظام ولم يبحث عنها هذا التشغيل في قناتها. ابحث، ثم سجّل ما وُجد (draft-check إن كانت ما زالت موجودة، وmark_sent_as_is أو mark_sent_edited إن أُرسلت): {t}',
+  'dup_decision': 'رقم القرار {d} مستعمل لـ {n} قرارات مختلفة في decisions.md: أضف سطر تصحيح يذكر {d} والرقم الجديد للقرار اللاحق',
+  'info_shown': 'بند للعلم ظهر في تقريرين وما زال مفتوحًا: {i} {t}',
+  'a_sent_edited': 'أرسلتُها بعد التعديل', 'a_own_session': 'أتابعه في جلسة مستقلة',
+  'tag_sent_edited': '[أُرسلت بعد التعديل] ', 'tag_own_session': '[جلسة مستقلة] ',
+  'fu_sent_edited': 'أرسل صاحب النظام هذه المسودة بعد تعديلها. ابحث عن الرسالة المرسلة في أداة البريد (المرسل، الخيط نفسه أو المستلمون أنفسهم، بعد إنشاء المسودة)، وقارنها بنص المسودة، وسجّل على المسودة act --action learn --params {{"sent_text": "<نص المرسل كاملًا>", "lesson": "<ما غيّره، قاعدةً للمسودات القادمة>"}}. ثم أنجز هذا البند.',
+  'fu_own_session': 'صاحب النظام يتابع هذا الموضوع في جلسة مستقلة. كتب البرنامج نص الجلسة في {f}. راجعه مقابل البند: أضف كل رابط ومسار ملف وخيط بريد ومسودة يقوم عليها البند ولم تُذكر، وأعد كتابة الملف، ثم أنجز هذا البند. يبقى الموضوع مغلقًا في ماريونيت إلا إن أعاد صاحب النظام فتحه.',
+  'weekend': 'يقع في يوم عطلة ({d})', 'h_postponed': '## أجّلها صاحب النظام، مخفية حتى موعدها ({n})',
+  'sp_title': '# متابعة في جلسة مستقلة: {t}', 'sp_intro': 'تتابع موضوعًا كان في ماريونيت، نظام المتابعة لدى {u}. صار يُعمل عليه في هذه الجلسة وحدها. أدناه كل ما سجّله ماريونيت عنه. اقرأه كله قبل أي عمل، وافحص الأنظمة الحية بحثًا عن الأحدث، ولا ترسل رسالة باسم {u}: اكتب مسودات.',
+  'sp_item': '## الموضوع', 'sp_story': '## ما حدث بالترتيب (كل سطر يقتبس مصدره)', 'sp_files': '## الملفات', 'sp_links': '## الروابط', 'sp_drafts': '## المسودات', 'sp_related': '## بنود مرتبطة ما زالت مفتوحة', 'sp_ask': '## ما بقي',
  },
 }
 
@@ -331,10 +354,90 @@ class Run:
         """Alive items that are not questions and whose next check is today or earlier (1.7)."""
         today = self.now()[:10]
         return [r for r in self.items() if r['next_check'] and r['next_check'][:10] <= today
-                and not self.is_question(r)]
+                and not self.is_question(r) and not self.hidden_until(r)]
 
     def touched_in_run(self, tid, run):
-        return bool(self.one('SELECT 1 FROM audit WHERE thing_id=? AND run_id=? LIMIT 1', (tid, run)))
+        # 1.9: being shown in the report is not handling it
+        return bool(self.one("SELECT 1 FROM audit WHERE thing_id=? AND run_id=? AND action<>'show' LIMIT 1",
+                             (tid, run)))
+
+    def hidden_until(self, r):
+        """1.9 (the first owner, 2026-12-03: "don't remind me about it through the Marionette dashboard anymore"): an
+        item the owner postponed stays out of every list of things to do, and out of the checks, until its date."""
+        if r['status'] == 'deferred' and r['due'] and not self.door.passed(r['due'], inclusive=True):
+            return r['due']
+        return None
+
+    def day_off(self, v):
+        """1.9: the date (YYYY-MM-DD...) falls on a day that is not a working day: returns the weekday name."""
+        try:
+            d = datetime.date.fromisoformat(str(v)[:10])
+        except (TypeError, ValueError):
+            return None
+        wd = mdb.WEEKDAYS[d.weekday()]
+        return None if wd in self.door.workdays() else wd
+
+    @staticmethod
+    def unwrap(link):
+        """1.9: a link the mail tool wrapped in a redirect (https://www.google.com/url?q=...) is stored as its target."""
+        link = str(link or '')
+        m = re.match(r'https://(www\.)?google\.[a-z.]+/url\?(.*)$', link)
+        if m:
+            import urllib.parse
+            qs = urllib.parse.parse_qs(m.group(2))
+            for k in ('q', 'url'):
+                if qs.get(k) and qs[k][0].startswith('https://'):
+                    return qs[k][0]
+        return link
+
+    # 1.9 (the first owner, 2026-11-27: "You said it's in a message on the 26th of November. How can I access that?
+    # ... You should give me all the information."): a text shown to the owner carries what it refers to
+    REFER_RE = re.compile(
+        r'(\b(see|check|read|refer to|as (said|written|stated) in|it is in|it\'s in|details (are )?in) (the |his |her |'
+        r'their |my |your |that |this |an |a )?(message|email|mail|file|document|thread|attachment|note)\b|'
+        r'(انظر|راجع|اقرأ|تجده في|تجدها في|موجود في|موجودة في|التفاصيل في|كما ورد في|كما في) ?(ال)?'
+        r'(رسالة|رسالته|رسالتها|بريد|ملف|مرفق|وثيقة|مستند))', re.I)
+    LOGIN_RE = re.compile(r'(sign in|sign-in|log in|login|re-?authori[sz]e|تسجيل الدخول|سجّل الدخول|سجل الدخول|'
+                          r'سجِّل الدخول|أعد التفويض|تفويض الموصل)', re.I)
+    LINE_MAX, TITLE_MAX = 400, 240
+
+    def text_checks(self, title=None, texts=(), login_link=None, where='item'):
+        """1.9: what the owner reads is complete, short and opens what it asks him to open."""
+        allt = ' '.join([title or ''] + [str(x) for x in texts if x])
+        if self.REFER_RE.search(allt) and 'https://' not in allt and not self.FILE_RE.search(allt) and '«' not in allt \
+                and '"' not in allt:
+            raise mdb.Refused('this text sends the owner to a message or file ("see the message of ...") without '
+                              'giving it: put the content itself (the list, the figures, the words) or its https link '
+                              'or full file path in the text')
+        if title and len(title) > self.TITLE_MAX:
+            raise mdb.Refused(f'the title is longer than {self.TITLE_MAX} characters: say the next step in one short '
+                              'line and put the rest in the details')
+        for x in texts:
+            for ln in str(x or '').splitlines():
+                if len(ln) > self.LINE_MAX:
+                    raise mdb.Refused(f'a line of the {where} is longer than {self.LINE_MAX} characters: write it in '
+                                      'short lines or points, one idea per line')
+        if where == 'item' and self.LOGIN_RE.search(allt) and not str(login_link or '').startswith('https://'):
+            raise mdb.Refused('this item asks the owner to sign in or open a page: give the page in details '
+                              '"open_url" (https), and open it for him in his browser when the run can')
+
+    def owner_emails(self):
+        return {r[0].lower() for r in self.q("SELECT value FROM party_handle WHERE party_id=? AND kind='email'",
+                                            (self.me,))}
+
+    def from_owner(self, source):
+        """1.9: the source is something the owner did himself (a message he sent, an invitation he accepted)."""
+        r = self.one('SELECT details FROM source WHERE thing_id=?', (int(source),))
+        if not r:
+            return False
+        try:
+            d = json.loads(r[0] or '{}')
+        except ValueError:
+            return False
+        if str(d.get('direction') or '').lower() in ('outgoing', 'sent', 'by_owner', 'own_action'):
+            return True
+        snd = str(d.get('sender') or d.get('from') or '').lower()
+        return any(e and e in snd for e in self.owner_emails())
 
     def is_question(self, r):
         d = json.loads(r['details'])
@@ -385,13 +488,21 @@ class Run:
                      f"{self.ar_type(r['id'], r['type'])} | due {r['due'] or '-'}{lt}{ncs} | "
                      f"{self.counterparty(r['id'], r['holder_id'])} | {r['title']} | last {self.last_event(r['id'])}")
         L.append(f'count check: open {len(rows)} listed')
-        mine = [r for r in rows if r['holder_id'] == self.me and r['type'] != 'for_info']  # 1.8
+        mine = [r for r in rows if r['holder_id'] == self.me and r['type'] != 'for_info'  # 1.8
+                and not self.hidden_until(r)]  # 1.9
         L.append('')
         L.append(f'## ON THE USER ({len(mine)}): the next step is the user\'s. The ONLY list a message may present as '
                  '"waiting for you" or "you need to do today"; an item held by anyone else is never there, whatever its '
                  'type or date')
         for r in mine:
-            L.append(f"- {r['id']} | due {r['due'] or '-'}" + (' LATE' if r['id'] in late else '') + f" | {r['title']}")
+            off = self.day_off(r['due']) if r['due'] else None
+            L.append(f"- {r['id']} | due {r['due'] or '-'}" + (f" ({self.t('weekend', d=off)})" if off else '') +
+                     (' LATE' if r['id'] in late else '') + f" | {r['title']}")
+        hid = [r for r in rows if self.hidden_until(r)]
+        L.append('')
+        L.append(self.t('h_postponed', n=len(hid)))
+        for r in hid:
+            L.append(f"- {r['id']} | until {r['due']} | {r['title']}")
         cc = self.chat_check(rows)
         L.append('')
         L.append(f'## CHAT CHECK ({len(cc)}): the next step is the user\'s and it lives in a chat, where the user may '
@@ -645,10 +756,14 @@ class Run:
         # decision that does not name its file; sources read in part and parked. Like every 1.8 guard they judge only
         # what was recorded since the guard started (meta unclassified_guard_since), never what came before it
         since = self.door.meta('unclassified_guard_since') or start
+        # 1.9: a for-information item closes by itself after two reports (panel-data --run closes it at the next
+        # refresh); one shown three times and still open means the closing did not happen
         for x in self.q("SELECT t.id, t.title FROM thing t JOIN followup f ON f.thing_id=t.id WHERE t.type='for_info' "
-                        "AND f.status IN ('open','new') AND t.created_at>=? AND t.created_at<? ORDER BY t.id",
-                        (since, start)):
-            bad.append(self.t('info_open', i=x['id'], t=x['title'][:80]))
+                        "AND f.status='new' AND (SELECT COUNT(DISTINCT a.run_id) FROM audit a WHERE a.thing_id=t.id AND "
+                        "a.action='show' AND a.run_id IS NOT NULL)>=3 ORDER BY t.id"):
+            bad.append(self.t('info_shown', i=x['id'], t=x['title'][:80]))
+        for d, n in self.duplicate_decisions():
+            bad.append(self.t('dup_decision', d=d, n=n))
         for x in self.q("SELECT t.id, t.title, t.created_at FROM source s JOIN thing t ON t.id=s.thing_id "
                         "WHERE s.verdict IS NULL AND s.read_fail_reason IS NULL AND t.created_at>=? AND t.created_at<? "
                         "ORDER BY t.id LIMIT 30", (since, start)):
@@ -715,10 +830,12 @@ class Run:
         'hand_over': 'hand_over', 'answer': 'record_decision', 'seen': 'mark_seen', 'sent_as_is': 'send',
         'discarded': 'abandon', 'note': 'add_evidence', 'delegate_full': 'hand_over', 'delegate_ask': 'hand_over',
         'custom': 'hand_over', 'take_back': 'hand_over',
+        'sent_edited': 'mark_sent_edited', 'own_session': 'complete',   # 1.9
     }
     # 1.8.2 (the first owner, 2026-11-27): the remark is optional for every action; a later release may make one or two required
     OPTIONAL_REASON = ('done', 'strike', 'seen', 'sent_as_is', 'discarded', 'postpone', 'answer', 'take_back',
-                       'not_needed', 'hand_over', 'note', 'delegate_full', 'delegate_ask', 'custom')
+                       'not_needed', 'hand_over', 'note', 'delegate_full', 'delegate_ask', 'custom', 'sent_edited',
+                       'own_session')
     TAGS = ('delegate_full', 'delegate_ask', 'custom')
 
     CHAT_WORDS = ('whatsapp', 'telegram', 'signal', 'slack', 'teams', 'chat', 'واتساب')
@@ -831,20 +948,46 @@ class Run:
         except Exception:
             t0 = None
         age = (mdb.Door.as_time(self.now()) - (t0 or mdb.Door.as_time(r['created_at'][:16]))).days
+        summary = d.get('text') or d.get('what_happened') or d.get('request') or ''
+        open_url = self.unwrap(d.get('open_url')) if str(d.get('open_url') or '').startswith('https://') else None
+        shows = self.one("SELECT COUNT(DISTINCT run_id) FROM audit WHERE thing_id=? AND action='show' AND run_id IS NOT "
+                         "NULL", (r['id'],))[0] if r['type'] == 'for_info' else None
         return {'id': r['id'], 'type': r['type'], 'type_label': self.ar_type(r['id'], r['type']), 'title': r['title'],
                 'status': r['status'], 'due': r['due'], 'next_check': r['next_check'], 'age_days': age,
+                'due_day_off': self.day_off(r['due']) if r['due'] else None,      # 1.9
+                'summary': str(summary)[:1500] if summary and summary != r['title'] else None,
+                'open_url': open_url, 'shown': shows, 'hidden_until': self.hidden_until(r),
                 'holder': self.name(r['holder_id']).strip() or '-', 'late': late.get(r['id']),
-                'last': self.last_event(r['id'])[:300], 'link': self.item_link(r['id']),
+                'last': self.last_event(r['id'])[:300], 'link': open_url or self.item_link(r['id']),
                 'files': self.item_files(r['title'] + ' ' + (r['details'] or '') + ' ' + self.last_event(r['id'])),
                 'question': d.get('question'), 'options': d.get('options'), 'recommendation': d.get('recommendation')}
 
-    def panel_data(self, run_message=None, gate_file=None, jobs=None):
-        """What the panel page shows: the sections of the run message, from the database (1.8)."""
+    def panel_data(self, run_message=None, gate_file=None, jobs=None, run=None):
+        """What the panel page shows: the sections of the run message, from the database (1.8).
+        1.9: with the run, each for-information item shown is recorded as shown in this run's report; one already shown
+        in two earlier reports is closed by the program instead (the owner may press "seen" sooner)."""
+        if run_message:
+            long = [ln for ln in run_message.splitlines() if len(ln) > self.LINE_MAX]
+            if long:
+                raise mdb.Refused(f'{len(long)} line(s) of the run message are longer than {self.LINE_MAX} characters: '
+                                  'write the message in short lines and points, one idea per line')
+            self.text_checks(None, [run_message], where='message')
+        if run is not None:
+            for r in self.q("SELECT t.id FROM thing t JOIN followup f ON f.thing_id=t.id WHERE t.type='for_info' AND "
+                            "f.status='new' AND f.holder_id=? ORDER BY t.id", (self.me,)):
+                n = self.one("SELECT COUNT(DISTINCT run_id) FROM audit WHERE thing_id=? AND action='show' AND run_id "
+                             "IS NOT NULL AND run_id<>?", (r['id'], run))[0]
+                if n >= 2:
+                    self.do('auto_close', 'program', r['id'], run=run)
+                elif not self.one("SELECT 1 FROM audit WHERE thing_id=? AND action='show' AND run_id=?", (r['id'], run)):
+                    self.do('show', 'program', r['id'], run=run)
         late = self.late_map()
         rows = list(self.items())
         qs = [r for r in rows if self.is_question(r)]
         its = [r for r in rows if not self.is_question(r)]
         mp = self.marionette_party()
+        hidden = [r for r in its if self.hidden_until(r)]
+        its = [r for r in its if not self.hidden_until(r)]
         mine = [r for r in its if r['holder_id'] == self.me and r['type'] != 'for_info']
         out = {'built_at': self.now()[:16], 'language': self.door.meta('language', 'en'), 'run_message': run_message,
                'timezone': self.door.meta('timezone', 'UTC'), 'workdays': json.loads(self.door.meta('workdays', '[]') or '[]'),
@@ -854,6 +997,8 @@ class Run:
                'delegated': [self.panel_item(r, late) for r in its if r['holder_id'] == mp],
                'for_info': [self.panel_item(r, late) for r in its if r['type'] == 'for_info' and r['holder_id'] == self.me],
                'waiting': [self.panel_item(r, late) for r in its if r['holder_id'] not in (self.me, mp)],
+               'postponed': [self.panel_item(r, late) for r in hidden],
+               'session_prompts': self.recent_session_prompts(),
                'drafts': [], 'gate': [], 'jobs': jobs or []}
         for d in self.q("SELECT t.id, t.title, t.created_at, f.details FROM followup f JOIN thing t ON t.id=f.thing_id "
                         "WHERE t.type='draft' AND f.status='ready' ORDER BY t.id"):
@@ -861,7 +1006,7 @@ class Run:
             out['drafts'].append({'id': d['id'], 'title': d['title'], 'created': d['created_at'][:16],
                                   'to': dd.get('recipients'), 'subject': dd.get('subject'),
                                   'text': (dd.get('text') or '')[:4000], 'serves': dd.get('serves'),
-                                  'link': dd.get('link') if str(dd.get('link') or '').startswith('https://') else None,
+                                  'link': self.unwrap(dd.get('link')) if str(dd.get('link') or '').startswith('https://') else None,
                                   'checked_at': dd.get('checked_at'), 'checked_state': dd.get('checked_state')})
         if gate_file and os.path.exists(gate_file):
             out['gate'] = [x for x in open(gate_file, encoding='utf-8').read().splitlines() if x.strip()][:80]
@@ -929,8 +1074,10 @@ class Run:
                 return {**base, 'ok': True, 'already': True, 'note': 'already ' + ty['status'],
                         **self.follow_up(run, sid, tid, act, ln, typed, reason, ty)}
             door_act, p = self.PANEL_ACTIONS[act], {}
-            if act in ('done', 'not_needed', 'strike') and ty['type'] == 'for_info':
+            if act in ('done', 'not_needed', 'strike', 'own_session') and ty['type'] == 'for_info':
                 door_act = 'mark_seen'        # a for-information item is closed by marking it seen
+            elif act == 'own_session':
+                p = {'close_reason': 'handed_to_session'}
             elif act == 'done':
                 p = {'close_reason': 'done'}
             elif act == 'not_needed':
@@ -967,7 +1114,7 @@ class Run:
 
     # 1.8.2: the buttons that close or keep an item without giving it to anyone. Words typed with one of them may ask
     # for something; an answer to a question always may (an option letter stands for the whole option).
-    CLOSING = ('done', 'not_needed', 'strike', 'seen', 'sent_as_is', 'discarded')
+    CLOSING = ('done', 'not_needed', 'strike', 'seen', 'sent_as_is', 'discarded', 'sent_edited', 'own_session')
     CLOSED = ('done', 'seen', 'cancelled', 'sent_as_is', 'sent_edited', 'abandoned')
     FOLLOW_REMARK = ('done', 'not_needed', 'strike', 'seen', 'note', 'postpone', 'sent_as_is', 'discarded')
 
@@ -978,6 +1125,8 @@ class Run:
         try:
             if act == 'answer':
                 kind = 'answer'
+            elif act in ('sent_edited', 'own_session'):   # 1.9: always work for Marionette, words or not
+                kind = act
             elif act in self.FOLLOW_REMARK and typed:
                 kind = 'remark'
             else:
@@ -995,13 +1144,21 @@ class Run:
                 for k in ('q_title', 'd_title'):
                     if title.startswith(lang[k]):
                         title = title[len(lang[k]):]
+            prompt_file = None
             if kind == 'answer':
                 text = self.t('fu_answer', a=str(ln.get('answer') or typed or quote), r=typed or self.t('fu_none'))
                 if ln.get('other'):
                     text += self.t('fu_other')
+            elif kind == 'sent_edited':
+                text = self.t('fu_sent_edited') + (' ' + typed if typed else '')
+            elif kind == 'own_session':
+                prompt_file = self.write_session_prompt(tid)['file']
+                text = self.t('fu_own_session', f=prompt_file) + (' ' + typed if typed else '')
             else:
                 text = self.t('fu_remark', a=self.t('a_' + act), r=typed)
             det = {'text': text, 'follows': tid, 'follow_kind': kind, 'panel_action': act}
+            if prompt_file:
+                det['session_prompt'] = prompt_file
             if d.get('question'):
                 det['about_question'] = str(d['question'])[:3000]
             if d.get('options'):
@@ -1010,7 +1167,7 @@ class Run:
                 det['none_of_the_options'] = True
             ev = {'source': sid, 'quote': quote}
             res = self.do('create', 'claude', type='commitment', run=run, evidence=ev,
-                          params={'title': self.t('tag_' + kind) + title[:110], 'holder': mar, 'promised_by': mar,
+                          params={'title': (self.t('tag_' + kind) + title)[:self.TITLE_MAX], 'holder': mar, 'promised_by': mar,
                                   'details': det, 'due': None, 'next_check': self.now()[:10]})
             try:
                 self.do('link', 'claude', res['id'], params={'to_id': tid, 'role': 'about'}, evidence=ev, run=run)
@@ -1019,6 +1176,104 @@ class Run:
             return {'follow_up': res['id']}
         except mdb.Refused as e:
             return {'follow_up_error': str(e)}
+
+    # ------------------------------------------------------------ 1.9: lessons from sent drafts, session prompts
+    def lessons(self, limit=30):
+        """What the owner changed in drafts he sent: read before writing a new draft, so the same change is not
+        needed twice."""
+        out = []
+        for r in self.q("SELECT t.id, t.title, f.details FROM followup f JOIN thing t ON t.id=f.thing_id WHERE "
+                        "t.type='draft' AND json_extract(f.details,'$.lesson') IS NOT NULL "
+                        "ORDER BY json_extract(f.details,'$.lesson_at') DESC LIMIT ?", (int(limit),)):
+            d = json.loads(r['details'])
+            out.append({'draft': r['id'], 'at': d.get('lesson_at'), 'to': d.get('recipients'), 'lesson': d['lesson']})
+        return out
+
+    def session_prompt(self, tid):
+        """The text that carries one item into its own session: everything Marionette recorded on it."""
+        tid = self.resolve_item(tid)
+        t = self.door.thing(tid)
+        f = self.one('SELECT * FROM followup WHERE thing_id=?', (tid,))
+        d = json.loads(f['details'] or '{}')
+        owner = self.one('SELECT title FROM thing WHERE id=?', (self.me,))[0]
+        L = [self.t('sp_title', t=t['title']), '', self.t('sp_intro', u=owner), '', self.t('sp_item'),
+             f"- {t['title']}", f"- {self.ar_type(tid, t['type'])} | {self.ar_status(dict(f))} | "
+             f"{self.counterparty(tid, f['holder_id'])}" + (f" | {f['due']}" if f['due'] else '')]
+        for k in ('text', 'what_happened', 'why_it_matters', 'request', 'question', 'decision'):
+            if d.get(k):
+                L.append(f'- {k}: {d[k]}')
+        L += ['', self.t('sp_story')]
+        links, texts = [], [t['title'], json.dumps(d, ensure_ascii=False)]
+        for e in self.q("SELECT e.quote, e.quote_date, s.thing_id sid, s.external_id, s.permalink, s.source_date, "
+                        "st.title stitle, c.title ch FROM evidence e JOIN source s ON s.thing_id=e.source_id "
+                        "JOIN thing st ON st.id=s.thing_id JOIN thing c ON c.id=s.channel_id WHERE e.thing_id=? "
+                        + RETRACTED_SQL.replace('id NOT IN', 'e.id NOT IN') + " ORDER BY e.id", (tid,)):
+            when = (e['quote_date'] or e['source_date'] or '')[:16]
+            L.append(f"- {when} [{e['ch']}: {e['stitle'][:90]}] {e['quote']}")
+            texts.append(e['quote'])
+            url = e['permalink'] if str(e['permalink'] or '').startswith('https://') else None
+            if not url and e['ch'] == 'gmail' and re.fullmatch(r'[0-9a-f]{12,20}', e['external_id'] or ''):
+                url = 'https://mail.google.com/mail/u/0/#all/' + e['external_id']
+            if url and url not in links:
+                links.append(url)
+        files = self.item_files(' '.join(texts))
+        if files:
+            L += ['', self.t('sp_files')] + [f"- {x['name']}: {x.get('path') or '-'}" + (f" ({x['url']})" if x.get('url')
+                                                                                         else '') for x in files]
+        if links:
+            L += ['', self.t('sp_links')] + [f'- {u}' for u in links]
+        drafts = self.q("SELECT t.id, f.status, f.details FROM followup f JOIN thing t ON t.id=f.thing_id WHERE "
+                        "t.type='draft' AND json_extract(f.details,'$.serves')=? ORDER BY t.id", (tid,))
+        if drafts:
+            L += ['', self.t('sp_drafts')]
+            for x in drafts:
+                dd = json.loads(x['details'])
+                L += [f"- {x['status']} | to {dd.get('recipients')} | {dd.get('subject') or ''} | "
+                      f"{self.unwrap(dd.get('link')) or ''}", '', str(dd.get('text') or ''), '']
+        ps = [p for _, p in self.parties(tid) if p not in (self.me, self.marionette_party())]
+        if f['holder_id'] not in (self.me, self.marionette_party()):
+            ps.append(f['holder_id'])
+        if ps:
+            ph = ','.join('?' * len(ps))
+            rel = self.q(f"SELECT DISTINCT t.id, t.title FROM thing t JOIN followup f ON f.thing_id=t.id LEFT JOIN link "
+                         f"l ON l.from_id=t.id WHERE f.status IN ('open','new','deferred') AND t.id<>? AND t.type IN "
+                         f"('commitment','reply_needed','decision_needed','for_info') AND (f.holder_id IN ({ph}) OR "
+                         f"l.to_id IN ({ph}))", (tid, *ps, *ps))
+            if rel:
+                L += ['', self.t('sp_related')] + [f"- {x['title']}" for x in rel]
+        L += ['', self.t('sp_ask'), f"- {self.last_event(tid)}"]
+        return '\n'.join(L) + '\n'
+
+    def write_session_prompt(self, tid):
+        tid = self.resolve_item(tid)
+        out = os.path.join(followup_of(self.door.path), 'outputs')
+        os.makedirs(out, exist_ok=True)
+        path = os.path.join(out, f"{self.now()[:16].replace('-', '').replace(':', '').replace(' ', '_')}_session_{tid}.md")
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(self.session_prompt(tid))
+        return {'id': tid, 'file': os.path.relpath(path, followup_of(self.door.path))}
+
+    def recent_session_prompts(self, days=7):
+        """Prompts written for items the owner moved to their own session, newest first, for the panel to copy."""
+        base = followup_of(self.door.path)
+        lim = (mdb.Door.as_time(self.now()) - datetime.timedelta(days=days)).strftime('%Y-%m-%d %H:%M')
+        out, seen = [], set()
+        for r in self.q("SELECT t.id, t.title, f.details FROM followup f JOIN thing t ON t.id=f.thing_id WHERE "
+                        "json_extract(f.details,'$.session_prompt') IS NOT NULL AND t.created_at>=? ORDER BY t.id DESC",
+                        (lim,)):
+            d = json.loads(r['details'])
+            fp = d['session_prompt']
+            if fp in seen:
+                continue
+            seen.add(fp)
+            try:
+                text = open(os.path.join(base, fp), encoding='utf-8').read()[:20000]
+            except OSError:
+                continue
+            item = d.get('follows')
+            title = self.one('SELECT title FROM thing WHERE id=?', (item,))
+            out.append({'item': item, 'title': title[0] if title else r['title'], 'file': fp, 'text': text})
+        return out[:10]
 
     def panel_left(self, run):
         """1.8.2: items the panel gave to Marionette in this run (a delegation, instructions, an answer, a remark)
@@ -1057,7 +1312,7 @@ class Run:
     def draft_check(self, run, item, link=None):
         """1.8.2: the run looked the waiting draft up in its channel (the mail tool's drafts and sent mail, the
         chat) and it is still there, unsent. A draft found sent or gone is recorded with act instead."""
-        p = {'link': link} if link else {}
+        p = {'link': self.unwrap(link)} if link else {}
         return self.do('check', 'claude', self.resolve_item(item), params=p, run=run)
 
     @staticmethod
@@ -1067,9 +1322,15 @@ class Run:
         return {'written': path, 'bytes': os.path.getsize(path)}
 
     def run_start(self, kind='schedule', title=None):
-        for r in self.q("SELECT t.id, r.started FROM run r JOIN thing t ON t.id=r.thing_id WHERE r.status='running'"):
+        # 1.9: a session the owner opened and a scheduled run never hold each other back (on 30 November a long
+        # session kept a periodic run from starting). Two runs of a scheduled kind still never overlap; the door
+        # writes one action at a time, and refuses what was already written (a source twice, two waiting drafts).
+        for r in self.q("SELECT t.id, r.started, r.trigger_kind FROM run r JOIN thing t ON t.id=r.thing_id "
+                        "WHERE r.status='running'"):
             last = self.one('SELECT max(at) FROM audit WHERE run_id=? OR thing_id=?', (r['id'], r['id']))[0] or r['started']
             age = (mdb.Door.as_time(self.now()) - mdb.Door.as_time(last)).total_seconds() / 60
+            if age < LOCK_MINUTES and (kind == 'session' or r['trigger_kind'] == 'session'):
+                continue
             if age < LOCK_MINUTES:
                 raise mdb.Refused(f'locked: run {r["id"]} started {r["started"][:16]} wrote {int(age)} minutes ago; '
                                   'wait 2 minutes and try again, up to 3 times, then stop')
@@ -1141,6 +1402,29 @@ class Run:
             if any(re.search(r'\b' + tag + r'\b', x) and named.search(x) for x in lines[i + 1:]):
                 continue
             out.append(tag)
+        return out
+
+    def duplicate_decisions(self, first=None):
+        """1.9 (the first owner, 2026-12-02): one decision number given to two decisions. Judged from the number the
+        file rule started (meta decision_file_rule_from); a later correction line naming the number settles it."""
+        path = os.path.join(followup_of(self.door.path), 'decisions.md')
+        if not os.path.exists(path):
+            return []
+        lines = open(path, encoding='utf-8').read().splitlines()
+        first = first if first is not None else int(self.door.meta('decision_file_rule_from', '0') or 0)
+        seen = {}
+        for i, ln in enumerate(lines):
+            m = re.match(r'^- D(\d+) \|', ln)
+            if m and int(m.group(1)) >= first:
+                seen.setdefault('D' + m.group(1), []).append(i)
+        out = []
+        for tag, idx in seen.items():
+            if len(idx) < 2:
+                continue
+            fixed = any(re.search(r'\b' + tag + r'\b', x) and re.match(r'^- (correction|تصحيح)', x, re.I)
+                        for x in lines[idx[-1] + 1:])
+            if not fixed:
+                out.append((tag, len(idx)))
         return out
 
     def unreadable(self, run, source, reason):
@@ -1253,6 +1537,13 @@ class Run:
             p['requested_by'] = self.who(requested_by)
         if inferred:
             p['_inferred'] = inferred
+        # 1.9 (the first owner, 2026-12-03: "If I am the one who did the action, you don't need to tell me what I did")
+        if type == 'for_info' and source and self.from_owner(source):
+            raise mdb.Refused('this source is something the owner did himself: never a for-information item. Add it '
+                              'as a story line to the item it concerns (or close that item if it is done)')
+        dd = details or {}
+        self.text_checks(title, [v for k, v in dd.items() if isinstance(v, str) and k not in ('odoo_record',)],
+                         login_link=dd.get('open_url'))
         # 1.8: a question or request to the user is never "for information"
         if type == 'for_info' and p['holder'] == self.me and re.search(
                 r'[?؟]', title + json.dumps(details or {}, ensure_ascii=False)):
@@ -1276,10 +1567,49 @@ class Run:
 
     Q_LINE, OPT_MIN, OPT_MAX = 400, 6, 160
 
-    def ask(self, run, question, source, quote, about=None, options=None, recommend=None, due=None):
+    # 1.9 (the first owner, 27 November to 2 December: "you already have access to my email. You should find out if I
+    # sent it or not"; "This is a duplicate. I already answered this."): what a channel shows is looked up, never asked
+    ASK_DID_RE = re.compile(
+        r'(\b(did|have|had) you (already |actually |ever )?(send|sent|reply|replied|answer|answered|forward|forwarded|'
+        r'discard|discarded|delete|deleted|accept|accepted|decline|declined|book|booked|subscribe|subscribed|resubscribe|'
+        r'resubscribed|sign|signed|pay|paid|call|called|share|shared|invite|invited|renew|renewed|upload|uploaded)\b|'
+        r'\bwhat (did|have) you do(ne)? with\b|\bdraft\b.{0,60}\b(gone|no longer|disappeared|missing|vanished)\b|'
+        r'هل (أرسلت|ارسلت|أرسلتَ|رددت|رددتَ|حوّلت|حولت|حذفت|تخلصت|قبلت|رفضت|ألغيت|وقّعت|وقعت|دفعت|اتصلت|شاركت|جددت|'
+        r'جدّدت|اشتركت|دعوت|رفعت|سجلت)|ماذا فعلت ب|(لم تعد|اختفت|غابت|حُذفت).{0,40}(المسودات|مسودات|المسودة)|'
+        r'(مسودة|المسودة).{0,80}(لم تعد|اختفت|غابت))', re.I)
+
+    @staticmethod
+    def norm_q(t):
+        return re.sub(r'[\W_]+', ' ', str(t or '').lower()).strip()[:300]
+
+    def ask(self, run, question, source, quote, about=None, options=None, recommend=None, due=None,
+            not_in_channels=None, new_facts=None):
         # 1.8.2: a question the owner can read at a glance and answer with one press. The question says what happened
         # and why it needs the owner, in short lines; the choices are given apart, each in full, one short line each.
         # The page lists them and always adds "none of these", so no option here is "other".
+        if self.ASK_DID_RE.search(question) and len(str(not_in_channels or '').strip()) < 30:
+            raise mdb.Refused('never ask the owner what he did: look it up in the channel that shows it (sent mail and '
+                              'drafts, the calendar, the chat, the business system) and record what was found. A draft '
+                              'gone from the mail unsent is abandoned with gone_from_mail, without a question. Only when '
+                              'no channel can show it, give --not-in-channels with where it was looked up and why it '
+                              'cannot be seen there')
+        nq = self.norm_q(question)
+        for r in self.q("SELECT t.id, f.status, f.details FROM followup f JOIN thing t ON t.id=f.thing_id "
+                        "WHERE t.type='decision_needed' AND json_extract(f.details,'$.kind')='question'"):
+            if self.norm_q(json.loads(r['details']).get('question')) == nq:
+                raise mdb.Refused(f'this exact question was asked before (question {r["id"]}, {r["status"]}): never ask '
+                                  'twice; read its answer, or add to the open one')
+        if about:
+            tid = self.resolve_item(about)
+            for r in self.q("SELECT t.id, f.status FROM link l JOIN thing t ON t.id=l.from_id JOIN followup f ON "
+                            "f.thing_id=t.id WHERE l.to_id=? AND l.role='about' AND t.type='decision_needed' AND "
+                            "json_extract(f.details,'$.kind')='question'", (tid,)):
+                if r['status'] in ('open', 'deferred'):
+                    raise mdb.Refused(f'question {r["id"]} about this item is still open: one open question per item; '
+                                      'add what is new to it (story) instead of asking again')
+                if len(str(new_facts or '').strip()) < 20:
+                    raise mdb.Refused(f'the owner already answered question {r["id"]} about this item: act on that '
+                                      'answer. Ask again only when something new happened since, given with --new-facts')
         long = [ln for ln in str(question).splitlines() if len(ln) > self.Q_LINE]
         if long:
             raise mdb.Refused(f'a line of the question is longer than {self.Q_LINE} characters; write it in short '
@@ -1297,7 +1627,12 @@ class Run:
                 raise mdb.Refused('two options are the same')
             if recommend and recommend.strip() not in options:
                 raise mdb.Refused('--recommend is exactly one of the options')
+        self.text_checks(None, [question], where='question')
         d = {'question': question, 'kind': 'question', 'asked_at': self.now()[:16]}
+        if not_in_channels:
+            d['not_in_channels'] = not_in_channels.strip()
+        if new_facts:
+            d['new_facts'] = new_facts.strip()
         if options:
             d['options'] = options
         if recommend:
@@ -1319,6 +1654,8 @@ class Run:
         return self.do('add_evidence', 'claude', tid, evidence=self.ev(source, quote, position), run=run)
 
     def act(self, run, item, action, params=None, source=None, quote=None, actor='claude'):
+        if actor == 'claude' and action in ('rename', 'hand_over') and (params or {}).get('title'):
+            self.text_checks(params['title'], where='title')
         return self.do(action, actor, self.resolve_item(item), params=params or {},
                        evidence=self.ev(source, quote), run=run)
 
@@ -1336,6 +1673,7 @@ class Run:
             if v:
                 d[k] = v
         if link:   # 1.8.2: the link the mail tool gave for the draft, so the owner opens it from the panel
+            link = self.unwrap(link)
             if not str(link).startswith('https://'):
                 raise mdb.Refused('--link is the https link the mail tool returned for the draft')
             d['link'] = link
@@ -1474,7 +1812,7 @@ def main(argv=None):
     s = sub.add_parser('ask')
     for k in ('--run', '--question', '--source', '--quote'):
         s.add_argument(k, required=True)
-    for k in ('--about', '--options', '--recommend', '--due'):
+    for k in ('--about', '--options', '--recommend', '--due', '--not-in-channels', '--new-facts'):
         s.add_argument(k)
     s = sub.add_parser('story')
     for k in ('--run', '--item', '--source', '--quote'):
@@ -1516,8 +1854,10 @@ def main(argv=None):
     for k in ('--run', '--source', '--reason'):
         s.add_argument(k, required=True)
     s = sub.add_parser('panel-data'); s.add_argument('--out', required=True)
-    for k in ('--message', '--gate-file', '--jobs'):
+    for k in ('--message', '--gate-file', '--jobs', '--run'):
         s.add_argument(k)
+    s = sub.add_parser('lessons'); s.add_argument('--limit', default=30)
+    s = sub.add_parser('session-prompt'); s.add_argument('--run'); s.add_argument('--item', required=True)
     s = sub.add_parser('apply-panel')
     for k in ('--run', '--file', '--out'):
         s.add_argument(k, required=True)
@@ -1555,7 +1895,10 @@ def main(argv=None):
             'new-item': lambda: R.new_item(run, a.type, a.title, a.holder, J(a.details), a.source, a.quote,
                                            a.due, a.next_check, a.promised_by, a.requested_by,
                                            a.inferred.split(',') if a.inferred else None),
-            'ask': lambda: R.ask(run, a.question, a.source, a.quote, a.about, J(a.options), a.recommend, a.due),
+            'ask': lambda: R.ask(run, a.question, a.source, a.quote, a.about, J(a.options), a.recommend, a.due,
+                                 a.not_in_channels, a.new_facts),
+            'lessons': lambda: R.lessons(a.limit),
+            'session-prompt': lambda: R.write_session_prompt(a.item),
             'story': lambda: R.story(run, a.item, a.source, a.quote, a.position),
             'act': lambda: R.act(run, a.item, a.action, J(a.params), a.source, a.quote, a.actor),
             'draft': lambda: R.draft(run, a.item, a.channel, a.kind, J(a.recipients),
@@ -1573,7 +1916,7 @@ def main(argv=None):
             'unreadable': lambda: R.unreadable(run, a.source, a.reason),
             'panel-data': lambda: R.write_json(a.out, R.panel_data(
                 open(a.message, encoding='utf-8').read() if a.message else None, a.gate_file,
-                json.load(open(a.jobs, encoding='utf-8')) if a.jobs else None)),
+                json.load(open(a.jobs, encoding='utf-8')) if a.jobs else None, run)),
             'apply-panel': lambda: R.write_json(a.out, R.apply_panel(run, a.file)),
         }[c]()
         print(json.dumps(out, ensure_ascii=False, indent=1, default=str))

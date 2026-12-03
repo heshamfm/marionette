@@ -60,7 +60,7 @@ def gate(r):
     return p.stdout
 
 
-check('the programs are release 1.8.2 or later', mdb.VERSION in ('1.8.2', '1.8.3'), mdb.VERSION)
+check('the programs are release 1.8.2 or later', tuple(int(x) for x in mdb.VERSION.split('.')) >= (1, 8, 2), mdb.VERSION)
 
 # ---- an earlier run makes the items, a question and a draft
 rc, out, _ = mr('run-start', '--kind', 'session')

@@ -215,6 +215,9 @@ Run each from the repository root:
 - `python3 tests/test_release_1_8_2.py`: what the owner sends from the panel opens items the run must handle
   before it ends, drafts are looked up and carry their link, files named in items, the register of Drive
   copies, and the upgrade of a real 1.8.1 installation with its undo.
+- `python3 tests/test_release_1_9.py`: what 1.9 changed (no question about what a channel shows, nothing told back
+  that the owner did, complete short texts, days off, postponed items hidden, own sessions with their prompt,
+  lessons from sent drafts, for-information items that close by themselves) and the upgrade from 1.8.3.
 - `python3 tests/test_release_1_8.py`: the guards of 1.8 (duplicate story lines, bulk checks,
   for-information items, missed runs, unclassified sources, rule decisions without their file,
   unreadable sources), the panel's data and its apply (each action, refusals, a batch applied
