@@ -285,6 +285,17 @@ on_user = brief.split('## ON THE USER')[1].split('## ')[0]
 checks = brief.split('## CHECKS DUE')[1].split('## ')[0]
 check('the brief keeps a postponed item out of ON THE USER and out of CHECKS DUE',
       f'- {I_POST} |' not in on_user and f'- {I_POST} |' not in checks and 'hidden until' in brief, on_user[:300])
+json.dump({'batches': [{'id': 'b20260201T1000bbbb', 'submitted_at': '2026-02-01 10:00', 'lines': [
+    {'item': int(I_POST), 'action': 'custom', 'reason': 'Book the appointment for me and tell me the time.'}]}]},
+          open(bf, 'w'))
+mr('apply-panel', '--run', R3, '--file', bf, '--out', os.path.join(F, 'r2.json'))
+mr('panel-data', '--out', pd, '--run', R3)
+p4 = json.load(open(pd))
+brief = subprocess.run([sys.executable, MR, 'brief'], capture_output=True, text=True, env=ENV).stdout
+check('a postponed item the owner then hands to Marionette is never hidden',
+      I_POST in [str(x['id']) for x in p4['delegated']] and f'- {I_POST} |' in brief.split('## DELEGATED')[1].split('## ')[0],
+      [str(x['id']) for x in p4['delegated']])
+mr('story', '--run', R3, '--item', I_POST, '--source', S, '--quote', 'booked for the test')
 mr('verdict', '--run', R3, '--source', S_IN, '--verdict', 'linked')
 mr('run-end', '--run', R3)
 

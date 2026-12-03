@@ -364,7 +364,8 @@ class Run:
     def hidden_until(self, r):
         """1.9 (the first owner, 2026-12-03: "don't remind me about it through the Marionette dashboard anymore"): an
         item the owner postponed stays out of every list of things to do, and out of the checks, until its date."""
-        if r['status'] == 'deferred' and r['due'] and not self.door.passed(r['due'], inclusive=True):
+        if r['status'] == 'deferred' and r['due'] and not self.door.passed(r['due'], inclusive=True) \
+                and r['holder_id'] != self.marionette_party():   # what he handed to Marionette is never hidden
             return r['due']
         return None
 
