@@ -218,6 +218,10 @@ Run each from the repository root:
 - `python3 tests/test_release_1_9.py`: what 1.9 changed (no question about what a channel shows, nothing told back
   that the owner did, complete short texts, days off, postponed items hidden, own sessions with their prompt,
   lessons from sent drafts, for-information items that close by themselves) and the upgrade from 1.8.3.
+- `python3 tests/test_release_1_9_1.py`: what 1.9.1 changed (a channel never opened is never "read in part",
+  a source left a week without a verdict is a violation, a time written as done is never later than the clock,
+  run-end gives the clock, the panel page names its release, the upgrade names its after-steps, and the skill's
+  session rule).
 - `python3 tests/test_release_1_8.py`: the guards of 1.8 (duplicate story lines, bulk checks,
   for-information items, missed runs, unclassified sources, rule decisions without their file,
   unreadable sources), the panel's data and its apply (each action, refusals, a batch applied

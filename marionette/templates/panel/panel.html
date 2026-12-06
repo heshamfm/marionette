@@ -96,11 +96,12 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 </div>
 
 <script>
-/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such; 1.9: "I sent it after editing", "I follow it in its own session" with the prompt to copy, postponed items hidden until their date, a day off marked, a for-information item closes by itself after two reports).
+/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such; 1.9: "I sent it after editing", "I follow it in its own session" with the prompt to copy, postponed items hidden until their date, a day off marked, a for-information item closes by itself after two reports; 1.9.1: the page warns when it is not the release of the programs).
    Data: report/current (written by Marionette with mrun.py panel-data); batches/<id> (written here on Submit,
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
   const DEFAULT_LANG = "en";
+  const PAGE_RELEASE = "1.9.1";   // 1.9.1: the page warns when the programs that wrote report/current are another release
   const DRAFT_KEY = "marionette-panel-draft-v2";
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -146,6 +147,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       sending: "Submitting…", sent: (n) => `Submitted ${n}. The next run or any session applies them; the result shows beside each item.`,
       sendFail: (m) => `Not saved: ${m}. Your choices are kept in this browser; try again.`, noData: "No data yet. Open the page from your Claude account.",
       noDb: "This page needs its own database and cannot run in this view. Open it from your Claude account.", readFail: (m) => `Could not read the data: ${m}`,
+      oldPage: (p, r) => `This page is release ${p} and Marionette is release ${r}: Marionette must publish the new page. Some buttons may be missing until then.`,
     },
     ar: {
       title: "لوحة ماريونيت", loading: "تُحمَّل البيانات…", built: (t, z) => `آخر تحديث ${t} (${z})`, submit: "إرسال",
@@ -186,6 +188,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       sending: "يُرسَل…", sent: (n) => `أُرسل ${n} بند. يطبّقها التشغيل التالي أو أي جلسة تفتحها، وتظهر النتيجة بجانب كل بند.`,
       sendFail: (m) => `لم يُحفظ الإرسال: ${m}. اختياراتك محفوظة في هذا المتصفح؛ حاول مرة أخرى.`, noData: "لم تصل البيانات بعد. افتح الصفحة من حسابك في Claude.",
       noDb: "هذه الصفحة تحتاج قاعدة بياناتها، ولا تعمل في هذا العرض. افتحها من حسابك في Claude.", readFail: (m) => `تعذّرت قراءة البيانات: ${m}`,
+      oldPage: (p, r) => `هذه الصفحة من الإصدار ${p} وماريونيت من الإصدار ${r}: يجب أن ينشر ماريونيت الصفحة الجديدة. قد تنقص بعض الأزرار حتى ذلك.`,
     },
   };
   let L = LBL[DEFAULT_LANG] || LBL.en;
@@ -472,7 +475,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
   (async () => {
     try { db = await window.claude?.use?.("db"); } catch (e) { db = null; }
     if (!db) { clearTimeout(timer); status(L.noDb); return; }
-    db.doc("report/current").onSnapshot((snap) => { clearTimeout(timer); report = snap.exists ? snap.data() : null; if (report) setLang(report.language || DEFAULT_LANG); if (snap.exists) status(""); render(); },
+    db.doc("report/current").onSnapshot((snap) => { clearTimeout(timer); report = snap.exists ? snap.data() : null; if (report) setLang(report.language || DEFAULT_LANG); if (snap.exists) status(report && report.release && report.release !== PAGE_RELEASE ? L.oldPage(PAGE_RELEASE, report.release) : ""); render(); },
       (e) => { clearTimeout(timer); status(L.readFail(e && e.message ? e.message : "")); });
     db.collection("batches").orderBy("submitted_at","desc").limit(40).onSnapshot(applyBatches, () => {});
     updateBar();

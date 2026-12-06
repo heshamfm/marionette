@@ -129,7 +129,20 @@ PUBLISHED['1.8.3'] = {
     'run_gate.py': '1c1710fd6f57778e6e1e62571685d4e927d7951863ace32accaead84a797947a',
     'build_status.py': '09bd0fcc3146cc214d7290881af38242436e2e33abcf937bcc6887a00a23d93f',
 }
-RELEASES = ('1.5', '1.6', '1.7', '1.8', '1.8.1', '1.8.2', '1.8.3', '1.9')   # in order; the data fixes of each release after the installed one are applied
+PUBLISHED['1.9'] = {
+    'mdb.py': 'dda036bfa6f53d5e0426ea53211bdf4e052ecf81abe8d8d75693d09f41b1a730',
+    'mrun.py': '2996e7d508fc5af784981716bf62fad3e618701fb67b2be4d171c0da7cd07002',
+    'schema_v0.1.sql': '467ac65fec46daad9918301652fec374d34173d9440b660c3921492cf01d4ec0',
+    'seed_v0.1.py': 'ccd58ba169f14478548300d6b25659b6d94ddf9750550e75f4a448d381a60d9b',
+    'migrate.py': '8c3fd0aa749a8d874306ba9056daa00f17ab589c8ce67265f5da4ebf98d311d2',
+    'upgrade.py': 'c140e40500f04b088139d7d2910b57c6dfd373f636780bad1bf7effed70c5a6a',
+    'drive_files.py': '5da71a827a19397e76b591eb4cb5e63c019cf70381fc97cad126afcd49ce33fb',
+    'db_usage.md': '3256684a0fc4c5c843216b0d9f2a77933f4c92aed447622d2c5cdbcab7c56f6b',
+    'brief.py': 'adfa4519e75e39babd15a4c1c7dc3224deec8ca042437af8d61ae5d95feefa2d',
+    'run_gate.py': '1c1710fd6f57778e6e1e62571685d4e927d7951863ace32accaead84a797947a',
+    'build_status.py': '09bd0fcc3146cc214d7290881af38242436e2e33abcf937bcc6887a00a23d93f',
+}
+RELEASES = ('1.5', '1.6', '1.7', '1.8', '1.8.1', '1.8.2', '1.8.3', '1.9', '1.9.1')   # in order; the data fixes of each release after the installed one are applied
 
 
 def sha(path):
@@ -264,7 +277,23 @@ class Upgrade:
         return {'installed': self.installed, 'this_release': self.target,
                 'up_to_date': self.installed == self.target and not [f for f in todo if f['action'] != 'keep_changed'],
                 'lock': self.lock(), 'files': files, 'data': self.data_plan(),
-                'rules_to_propose': self.rule_notes()}
+                'rules_to_propose': self.rule_notes(), 'after_upgrade': self.after_steps()}
+
+    def after_steps(self):
+        """1.9.1: steps outside the programs that the upgrade cannot do itself, named in its report until done. On
+        4 December the programs moved to 1.9 and the panel page stayed on 1.8.3 for two days."""
+        out = []
+        try:
+            st = json.load(open(os.path.join(self.F, 'state.json'), encoding='utf-8'))
+        except (OSError, ValueError):
+            st = {}
+        url = (st.get('panel') or {}).get('url')
+        if url:
+            out.append(f'publish the panel page of release {self.target} (templates/panel/panel.html in the skill) to '
+                       f'{url}, keeping its DEFAULT_LANG and db capability; until then the page warns that its release '
+                       'differs from the programs')
+        out.append(f'give the owner the skill of release {self.target} to save, so sessions follow the same release')
+        return out
 
     def rule_notes(self):
         """Rule texts a release adds to the owner's manual (upgrades/<release>.md beside this program). The manual is

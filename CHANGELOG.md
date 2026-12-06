@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.9.1 (2026-12-06)
+
+### Why this release exists
+
+The auditor of the first installation found, two days after 1.9 was installed:
+
+- The panel page was still on 1.8.3: the upgrade replaced the programs, but publishing the page is a step outside
+  them, and nothing named it. The owner did not see the buttons 1.9 added.
+- The skill of 1.9 in the repository had lost the session rule the owner set on 29 November ("If you have a task, do
+  it, instead of letting me know that I told you to do it"): it lived only in his saved copy of the skill.
+- A periodic run that started late read one channel of fourteen and recorded the other twelve as "read in part",
+  wording the reason so that the time filter of 1.6 did not catch it. None of the twelve had been opened.
+- 296 sources had waited without a verdict, some since the move to the database; the end-of-run check named them as
+  a note, which no run acted on.
+- A status page built at 17:11 said its live check was at 17:30, and the run message named times after the run
+  ended: times typed by the run, not taken from the clock.
+
+### What changed
+
+- `mrun.py skip` refuses `partly_read` for a channel nothing was recorded from in the run, and the end-of-run check
+  names such a channel as a violation ("not opened"), whatever the words of the reason.
+- The end-of-run check names as a violation every source that has waited more than 7 days without a verdict (read it
+  in full and decide it, or close it with `unreadable`).
+- `mrun.py status` refuses a live check timed after the clock; `run-end` prints when the run started and ended.
+- `panel-data` writes the release of the programs into the page's data; the page carries its own release and warns
+  the owner when the two differ.
+- `upgrade.py --check` and `--apply` list `after_upgrade`: the steps outside the programs (publish the panel page to
+  its link, give the owner the skill of the same release).
+- The skill: a session does every item delegated to Marionette and every due task first, then reports the results;
+  after an upgrade it does the `after_upgrade` steps.
+
+### Upgrading
+
+Run the upgrade (programs only; no data change), publish the panel page of 1.9.1 to the same link, and give the
+owner the skill of 1.9.1. From the upgrade on, the end-of-run check names the week-old sources until each is decided.
+
 ## 1.9 (2026-12-04)
 
 ### Why this release exists

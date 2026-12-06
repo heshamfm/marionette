@@ -1,6 +1,6 @@
 # The Marionette database: how runs, jobs and sessions read and write it
 
-Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9. This file is the home of every rule on HOW to read
+Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9.1. This file is the home of every rule on HOW to read
 and write the database. What to do and when stays in MANUAL.md, channels.md and jobs/. When this file exists in
 tools/, the memory is the database: the marionette skill sends every read and every write here.
 
@@ -254,3 +254,15 @@ because a rule asked the run to read them and nothing made it. Now the program d
 ## Decision numbers (1.9)
 - The end-of-run check names a decision number used for two decisions in decisions.md (from meta
   decision_file_rule_from on), until a correction line ("- correction ..." or "- تصحيح ...") names it.
+
+## Channels, sources and times the program checks (1.9.1)
+- skip --code partly_read is refused for a channel nothing was recorded from in this run: "read in part" means part
+  of it was read. A channel never opened is read now, or skipped with its real reason (tool_absent, page_failed,
+  permission_refused, not_due). The end-of-run check names any such channel as a violation ("not opened").
+- A source that has waited more than 7 days without a verdict is a violation in the end-of-run check: read it in full
+  and give its verdict, or close it with unreadable saying what was tried.
+- status refuses a live check timed after the clock. run-end prints when the run started and ended: write those
+  times in runs.log and the message, never a time from memory.
+- panel-data writes the release of the programs; the page shows a warning while its own release differs. After an
+  upgrade, do every step upgrade.py lists under after_upgrade: publish the panel page of the release to its link and
+  give the owner the skill of the same release.

@@ -62,7 +62,7 @@ def gate(r):
     return p.stdout
 
 
-check('the programs are release 1.9', mdb.VERSION == '1.9', mdb.VERSION)
+check('the programs are release 1.9 or a later 1.9.x', mdb.VERSION.startswith('1.9'), mdb.VERSION)
 
 d2 = mdb.Door(DB)
 d2.ctx = {'actor': 'program', 'action': 'create', 'run': None, 'evidence_id': None, 'held': None}
@@ -341,7 +341,7 @@ else:
     check('apply succeeds', rc == 0 and out.get('applied'), (out, err))
     g = sqlite3.connect(os.path.join(G, 'db', 'marionette.db'))
     check('apply: the release is recorded and the new permissions exist',
-          g.execute("SELECT value FROM meta WHERE key='marionette_version'").fetchone()[0] == '1.9' and
+          g.execute("SELECT value FROM meta WHERE key='marionette_version'").fetchone()[0] == mdb.VERSION and
           g.execute("SELECT count(DISTINCT action) FROM action_rule WHERE action IN ('auto_close','learn')").fetchone()[0] == 2 and
           g.execute("SELECT count(*) FROM action_rule WHERE scope='draft' AND action='mark_sent_edited' AND "
                     "actor='user'").fetchone()[0] == 1)

@@ -117,6 +117,9 @@ TEXT = {
   'info_open': 'A for-information item is still open after it was told: mark it seen, or convert it when it asks something of you: {i} {t}',
   'backlog': 'A source from an earlier run has no verdict since {d}: {i} {t}',
   'no_file': 'Rule decision {d} does not name the file that carries it: add a correction line to decisions.md naming {d} and "File: <file>"',
+  'not_opened': 'Channel {c} was recorded as read in part, but nothing from it was recorded in this run, so it was not opened: {t}',
+  'week_old': '{n} sources have waited more than 7 days without a verdict; read each in full and decide it, or close it with unreadable saying what was tried: {x}',
+  'future_time': 'a time in the text is later than now ({now}); write only times that already happened, taken from the clock',
   'parked': '{n} sources were read in part more than 48 hours ago and are not finished; try the oldest again in this run and record what remains: {x}',
   'unreadable_told': 'Could not be read after a second attempt (told once): {t}: {r}',
   'panel_said': 'On the panel: {a}',
@@ -181,6 +184,9 @@ TEXT = {
   'info_open': 'بند للعلم ما زال مفتوحًا بعد إبلاغه: أغلقه (اطُّلع عليه)، أو حوّله إلى قرار أو رد إن كان فيه خطوة على صاحب النظام: {i} {t}',
   'backlog': 'مصدر من تشغيل سابق بلا حكم منذ {d}: {i} {t}',
   'no_file': 'قرار القاعدة {d} لا يذكر الملف الذي يحملها: أضف سطر تصحيح إلى decisions.md يذكر {d} و«الملف: <الملف>»',
+  'not_opened': 'سُجلت قناة {c} مقروءة جزئيًا، ولم يُسجل منها شيء في هذا التشغيل، فهي لم تُفتح: {t}',
+  'week_old': '{n} مصدرًا انتظرت أكثر من 7 أيام بلا حكم؛ اقرأ كل واحد كاملًا واحكم فيه، أو أغلقه بأمر unreadable مع ما جُرّب: {x}',
+  'future_time': 'في النص وقت بعد الآن ({now})؛ اكتب أوقاتًا حدثت فعلًا، من الساعة',
   'parked': '{n} مصدرًا قُرئت جزئيًا قبل أكثر من 48 ساعة ولم تُكمل؛ أعد محاولة أقدمها في هذا التشغيل وسجّل ما بقي: {x}',
   'unreadable_told': 'تعذرت قراءته بعد محاولة ثانية (يُذكر مرة): {t}: {r}',
   'panel_said': 'من اللوحة: {a}',
@@ -616,8 +622,21 @@ class Run:
         return dict(r) if r else {'recorded': False}
 
     # ------------------------------------------------------------ status page
+    def no_future_time(self, text):
+        """1.9.1: a time the run writes as already done (the live check) is never later than the clock. On 5 December
+        a status page built at 17:11 said its live check was at 17:30."""
+        now = self.now()[:16]
+        today = now[:10]
+        dates = re.findall(r'\d{4}-\d\d-\d\d', text or '')
+        if dates and any(d != today for d in dates) and today not in dates:
+            return
+        for hh, mm in re.findall(r'(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)', text or ''):
+            if f'{today} {int(hh):02d}:{mm}' > now:
+                raise mdb.Refused(self.t('future_time', now=now))
+
     def status(self, out, live_check, notes=None):
         now = self.now()[:16]
+        self.no_future_time(live_check)
         late = self.late_map()
         rows = [r for r in self.items() if not self.is_question(r)]
         L = [self.t('status_title', now=now, tz=self.door.meta('timezone', 'UTC')), '',
@@ -719,7 +738,9 @@ class Run:
                 read += 1
                 continue
             s = skips.get(ch)
-            if s:
+            if s and s['code'] == 'partly_read' and not self.channel_touched(run, ch):
+                bad.append(self.t('not_opened', c=ch, t=s['text']))
+            elif s:
                 notes.append(self.t('skipped', c=ch, why=self.T.get(s['code'], s['code']), t=s['text']))
             else:
                 w = self.one('SELECT watermark FROM channel WHERE thing_id=?', (cid,))[0]
@@ -778,6 +799,16 @@ class Run:
         if parked:
             notes.append(self.t('parked', n=len(parked), x=self.t('sep').join(
                 f"{x['id']} {x['title'][:50]}" for x in parked[:10])))
+        # 1.9.1: a source read in part a week ago and never finished is a violation, not a note: read it in full and
+        # decide it, or close it as unreadable with what was tried (on 6 December 296 sources had waited, some since
+        # the move to the database)
+        wk = (mdb.Door.as_time(self.now()) - datetime.timedelta(days=7)).strftime('%Y-%m-%d %H:%M')
+        old_parked = self.q("SELECT t.id, t.title FROM source s JOIN thing t ON t.id=s.thing_id WHERE s.verdict IS NULL "
+                            "AND (s.read_fail_reason IS NULL OR s.read_fail_reason NOT LIKE 'UNREADABLE%') "
+                            "AND t.created_at<? ORDER BY t.id", (wk,))
+        if old_parked:
+            bad.append(self.t('week_old', n=len(old_parked), x=self.t('sep').join(
+                f"{x['id']} {x['title'][:50]}" for x in old_parked[:10])))
         for x in self.q("SELECT t.title, s.read_fail_reason FROM source s JOIN thing t ON t.id=s.thing_id WHERE "
                         "s.run_id=? AND s.read_fail_reason LIKE 'UNREADABLE%'", (run,)):
             notes.append(self.t('unreadable_told', t=x['title'][:80], r=x['read_fail_reason'][len(UNREADABLE):160]))
@@ -990,7 +1021,7 @@ class Run:
         hidden = [r for r in its if self.hidden_until(r)]
         its = [r for r in its if not self.hidden_until(r)]
         mine = [r for r in its if r['holder_id'] == self.me and r['type'] != 'for_info']
-        out = {'built_at': self.now()[:16], 'language': self.door.meta('language', 'en'), 'run_message': run_message,
+        out = {'built_at': self.now()[:16], 'release': mdb.VERSION, 'language': self.door.meta('language', 'en'), 'run_message': run_message,
                'timezone': self.door.meta('timezone', 'UTC'), 'workdays': json.loads(self.door.meta('workdays', '[]') or '[]'),
                'late': [self.panel_item(r, late) for r in mine if r['id'] in late],
                'on_you': [self.panel_item(r, late) for r in mine if r['id'] not in late],
@@ -1463,7 +1494,12 @@ class Run:
         p = {'failed': bool(failed)}
         if summary:
             p['summary'] = summary
-        return self.do('close', 'program', run, params=p)
+        res = self.do('close', 'program', run, params=p)
+        # 1.9.1: the run's start and end come from the program, so runs.log and the message never carry a guessed time
+        st = self.one('SELECT started FROM run WHERE thing_id=?', (run,))
+        if isinstance(res, dict):
+            res = {**res, 'started': (st[0] if st else '')[:16], 'ended': self.now()[:16]}
+        return res
 
     def skip(self, run, channel, code, text):
         self.channel_id(channel)
@@ -1472,7 +1508,20 @@ class Run:
                      text or '', re.I):
             raise mdb.Refused('a skip never rests on time, length or consumption; read the channel, or name the tool '
                               'failure, page failure, refused permission or what remains unread and why')
+        # 1.9.1: "read in part" means part of the channel was read in this run. A channel never opened is not read in
+        # part, whatever the words (on 5 December a run left 12 channels unopened, wording the reason around the
+        # time filter above)
+        if code == 'partly_read' and not self.channel_touched(run, channel):
+            raise mdb.Refused('partly_read means part of this channel was read in this run, and nothing from it was '
+                              'recorded in this run; open the channel and record what was read (record --read partial '
+                              'or full), or name the tool failure, page failure or refused permission')
         return self.do('note_skip', 'claude', run, params={'channel': channel, 'code': code, 'text': text})
+
+    def channel_touched(self, run, channel):
+        """1.9.1: something from this channel was recorded, read or decided in this run."""
+        cid = self.channel_id(channel)
+        return bool(self.one('SELECT 1 FROM audit a JOIN source s ON s.thing_id=a.thing_id WHERE a.run_id=? AND '
+                             's.channel_id=? LIMIT 1', (run, cid)))
 
     def watermark(self, run, channel, at):
         if not re.match(r'^\d{4}-\d\d-\d\d \d\d:\d\d', at or ''):
