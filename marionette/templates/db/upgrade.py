@@ -488,7 +488,7 @@ class Upgrade:
                     f'Data: {"; ".join(fixes) or "nothing to fix"}. Undo: upgrade.py --undo.\n')
         return {'applied': True, 'from': self.installed, 'to': self.target, 'copy': os.path.relpath(where, self.F),
                 'files': done, 'types_added': added_types, 'permission_lines_added': added_rules, 'fixes': fixes,
-                'rules_to_propose': plan['rules_to_propose']}
+                'rules_to_propose': plan['rules_to_propose'], 'after_upgrade': plan['after_upgrade']}
 
     # ---------------------------------------------------------------- undo
     def undo(self, own_run=None):
