@@ -1,6 +1,6 @@
 # The Marionette database: how runs, jobs and sessions read and write it
 
-Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9.1. This file is the home of every rule on HOW to read
+Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9.2. This file is the home of every rule on HOW to read
 and write the database. What to do and when stays in MANUAL.md, channels.md and jobs/. When this file exists in
 tools/, the memory is the database: the marionette skill sends every read and every write here.
 
@@ -128,7 +128,7 @@ files between the computer and the session.
   hard limit.
 - Refresh, at the end of every periodic run: panel-data --out view/panel_data.json [--message <this run's message
   file>] [--gate-file <its end-of-run check>] [--jobs <a JSON list of {"title", "text"}>], then ArtifactData set
-  report/current from that file, pinned to the version read. The document must stay under 256 KiB.
+  report/current from that file, pinned to the version read. panel-data keeps the document under the limit by itself (1.9.2, below).
 - Shadow mode: the page is refreshed, nothing is applied.
 
 ## Issues register
@@ -266,3 +266,22 @@ because a rule asked the run to read them and nothing made it. Now the program d
 - panel-data writes the release of the programs; the page shows a warning while its own release differs. After an
   upgrade, do every step upgrade.py lists under after_upgrade: publish the panel page of the release to its link and
   give the owner the skill of the same release.
+
+## The end of a run, due jobs, duplicates and the panel's size (1.9.2)
+- run-end refuses to end a scheduled run whose end-of-run check did not run: gate --run R first, its output first in the
+  message, then run-end, which prints the time of the check and how many violations it found. A run that failed still
+  ends with --failed.
+- The end-of-run check names every job that was due when a scheduled run started and was not run. A job is left only
+  when a tool, a page or a permission failed: job-skip --run R --job <id or name> --period <period> --code
+  tool_absent/page_failed/permission_refused --text "<what failed>". It stays due and the next run meets it. Time,
+  length, capacity and consumption are refused as reasons, for a job and for a channel.
+- The owner stops or restarts a job: job-pause / job-resume --run R --job <id or name> --source <session> --quote "<the
+  owner's words>". A resumed job owes nothing for the periods of the pause; job-resume prints them, and also any period
+  that was due before the pause and never done (not_done_before_the_pause): tell the owner about those.
+- new-item refuses an item already open with the same title, holder and source. A duplicate for-information item is
+  closed with act --action merge --params '{"into": <the one kept>}' --source S --quote "..."; both must rest on the
+  same source.
+- panel-data always fits the page's limit (it aims at 240 KiB): it first shortens the texts of what does not wait for
+  the owner (waiting on others, postponed, for information, delegated), then leaves out the farthest of them if it must.
+  It prints what it did in "shortened" and "omitted", and the page says so in the same section. What waits for the
+  owner is never left out. Write the file it made as it is: never cut the data by hand or send only some sections.

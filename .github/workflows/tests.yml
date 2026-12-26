@@ -35,6 +35,8 @@ jobs:
         run: python3 tests/test_release_1_9.py
       - name: release 1.9.1, channels never opened, week-old sources, clock times, panel release
         run: python3 tests/test_release_1_9_1.py
+      - name: release 1.9.2, the panel's size, the check at the end of a run, due and paused jobs, duplicates
+        run: python3 tests/test_release_1_9_2.py
       - name: files version
         run: |
           python3 tests/test_brief.py

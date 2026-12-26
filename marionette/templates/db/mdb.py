@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Marionette by Hesham Elmahdy (github.com/heshamfm): the database door, version 1.9.
+"""Marionette by Hesham Elmahdy (github.com/heshamfm): the database door, version 1.9.2.
 
 This program is the only door for writing to the Marionette database.
 - Judgment (which action is needed, and why) belongs to the user or to Claude.
@@ -46,7 +46,7 @@ NO_VERDICT = 'none'
 ACTIVE = ('open', 'deferred', 'new', 'scheduled', 'shown', 'ready', 'reported', 'in_progress')
 WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 SESSIONS_CHANNEL = 'Claude sessions'
-VERSION = '1.9.1'   # the Marionette release these programs belong to (meta "marionette_version")
+VERSION = '1.9.2'   # the Marionette release these programs belong to (meta "marionette_version")
 # the follow-up items proper; every one that is alive carries a due date or a next check (1.7)
 ITEM_TYPES = ('commitment', 'reply_needed', 'decision_needed', 'for_info')
 ALIVE_ITEM = ('open', 'deferred', 'new')
@@ -613,7 +613,8 @@ class Door:
             raise Refused('a thing cannot be merged into itself')
         if g == 'reference':
             return self.merge_party(tid, p)
-        if self.status_of(into['id']) not in ('open', 'deferred'):
+        # 1.9.2: a duplicate for-information item is merged too; the one kept may already have been seen
+        if self.status_of(into['id']) not in (('new', 'seen') if self.ctx['type'] == 'for_info' else ('open', 'deferred')):
             raise Refused('the thing kept must still be open')
         if self.ctx['actor'] == 'claude':
             shared = self.one('SELECT 1 FROM evidence a JOIN evidence b ON a.source_id=b.source_id '
@@ -920,7 +921,27 @@ class Door:
         pass
 
     def a_resume(self, tid, p):
-        pass
+        """1.9.2: a job resumed owes nothing for the time the owner had it paused (on 25 December a resumed daily job
+        listed five late periods from the days it was paused). Only periods that came between the pause and now are
+        settled; one that was due before the pause and never done is named, so it can still be done by hand."""
+        if self.ctx['type'] != 'job':
+            return None
+        j = self.one('SELECT schedule, last_period FROM job WHERE thing_id=?', (tid,))
+        paused = self.one("SELECT at FROM audit WHERE thing_id=? AND field='job.status' AND new_value='paused' "
+                          "ORDER BY id DESC LIMIT 1", (tid,))
+        if not paused:
+            return None
+        paused = paused[0]
+        first = datetime.datetime.strptime(self.thing(tid)['created_at'][:10], '%Y-%m-%d').date()
+        now_dt = datetime.datetime.strptime(self.now()[:16], '%Y-%m-%d %H:%M')
+        occ = [o for o in occurrences(parse_schedule(j['schedule']), first, now_dt, self.meta('week_start', 'mon'))
+               if not j['last_period'] or o[0] > j['last_period']]
+        owed = [o[0] for o in occ if o[1] <= paused[:16]]
+        settled = [o[0] for o in occ if o[1] > paused[:16]]
+        if settled:
+            self.set('job', tid, 'last_period', settled[-1])
+            self.audit(tid, 'resume', note='periods of the pause are not owed: ' + ', '.join(settled))
+        return {'periods_not_owed': settled, 'not_done_before_the_pause': owed if settled else []}
 
     def create_channel(self, p):
         self.require(p, 'title', 'connection')
@@ -1155,6 +1176,13 @@ class Door:
         skips = [s for s in cur.get('skips', []) if s['channel'] != p['channel']]
         skips.append({'channel': p['channel'], 'code': p['code'], 'text': p['text'], 'at': self.now()})
         cur['skips'] = skips
+        self.set('run', tid, 'summary', json.dumps(cur, ensure_ascii=False))
+
+    def a_note_gate(self, tid, p):
+        """1.9.2: the end-of-run check ran in this run, and what it found."""
+        cur = json.loads(self.one('SELECT summary FROM run WHERE thing_id=?', (tid,))[0])
+        cur['gate'] = {'at': self.now()[:16], 'violations': int(p.get('violations') or 0),
+                       'unclassified': int(p.get('unclassified') or 0)}
         self.set('run', tid, 'summary', json.dumps(cur, ensure_ascii=False))
 
     def a_close(self, tid, p):

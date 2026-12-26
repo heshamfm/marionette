@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.9.
+"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.9.2.
 
 What the scheduled runs and the sessions use in an installation that keeps its memory in the database,
 instead of editing the files (index.tsv, items/, drafts.tsv, questions.md, reminders/, data/disposition.tsv,
@@ -61,6 +61,10 @@ Usage (DB defaults to $MARIONETTE_DB, else ../db/marionette.db beside this progr
                                                              one already shown in two reports
   mrun.py lessons [--limit N]                                what the owner changed in sent drafts: read before drafting
   mrun.py session-prompt --run ID --item I                   the text to continue an item in its own session
+ 1.9.2
+  mrun.py job-skip --run ID --job J --period P --code tool_absent|page_failed|permission_refused --text WHY
+                                                             a due job a scheduled run could not run; it stays due
+  mrun.py job-pause | job-resume --run ID --job J --source SESSION --quote "the owner's words"
  WHO is "me", a party number, or an email address of a recorded party.
 """
 import argparse
@@ -118,6 +122,8 @@ TEXT = {
   'backlog': 'A source from an earlier run has no verdict since {d}: {i} {t}',
   'no_file': 'Rule decision {d} does not name the file that carries it: add a correction line to decisions.md naming {d} and "File: <file>"',
   'not_opened': 'Channel {c} was recorded as read in part, but nothing from it was recorded in this run, so it was not opened: {t}',
+  'job_left': 'Job {t}, period {p} (due {d}), was due and was not run, with no accepted reason. Run it now, or record a tool failure with job-skip.',
+  'job_skipped': 'Job {t}, period {p}, not run ({why}): {x}',
   'week_old': '{n} sources have waited more than 7 days without a verdict; read each in full and decide it, or close it with unreadable saying what was tried: {x}',
   'future_time': 'a time in the text is later than now ({now}); write only times that already happened, taken from the clock',
   'parked': '{n} sources were read in part more than 48 hours ago and are not finished; try the oldest again in this run and record what remains: {x}',
@@ -185,6 +191,8 @@ TEXT = {
   'backlog': 'مصدر من تشغيل سابق بلا حكم منذ {d}: {i} {t}',
   'no_file': 'قرار القاعدة {d} لا يذكر الملف الذي يحملها: أضف سطر تصحيح إلى decisions.md يذكر {d} و«الملف: <الملف>»',
   'not_opened': 'سُجلت قناة {c} مقروءة جزئيًا، ولم يُسجل منها شيء في هذا التشغيل، فهي لم تُفتح: {t}',
+  'job_left': 'وظيفة {t}، فترة {p} (موعدها {d})، حان وقتها ولم تُشغّل دون سبب مقبول. شغّلها الآن، أو سجّل عطل الأداة بأمر job-skip.',
+  'job_skipped': 'وظيفة {t}، فترة {p}، لم تُشغّل ({why}): {x}',
   'week_old': '{n} مصدرًا انتظرت أكثر من 7 أيام بلا حكم؛ اقرأ كل واحد كاملًا واحكم فيه، أو أغلقه بأمر unreadable مع ما جُرّب: {x}',
   'future_time': 'في النص وقت بعد الآن ({now})؛ اكتب أوقاتًا حدثت فعلًا، من الساعة',
   'parked': '{n} مصدرًا قُرئت جزئيًا قبل أكثر من 48 ساعة ولم تُكمل؛ أعد محاولة أقدمها في هذا التشغيل وسجّل ما بقي: {x}',
@@ -718,7 +726,7 @@ class Run:
     VALID = ('tool_absent', 'page_failed', 'permission_refused', 'not_due', 'partly_read')
 
     def gate(self, run, channels_file):
-        r = self.one('SELECT r.started, r.summary, r.status FROM run r WHERE r.thing_id=?', (run,))
+        r = self.one('SELECT r.started, r.summary, r.status, r.trigger_kind FROM run r WHERE r.thing_id=?', (run,))
         if not r:
             raise mdb.Refused(f'no run {run}')
         txt = open(channels_file, encoding='utf-8').read()
@@ -765,6 +773,18 @@ class Run:
         for x in self.checks_due():
             if not self.touched_in_run(x['id'], run):
                 bad.append(self.t('check_left', i=x['id'], d=x['next_check'][:10], t=x['title'][:90]))
+        # 1.9.2: every job that was due when a scheduled run met it is run in that run (on 22 December a run left three
+        # due jobs and only its log said so)
+        if r['trigger_kind'] == 'schedule':
+            for j in self.door.due_jobs():
+                if j['due_at'] > r['started'][:16]:
+                    continue   # came during the run: the next run meets it
+                k = skips.get(f"job:{j['title']}:{j['period']}")
+                if k:
+                    notes.append(self.t('job_skipped', t=j['title'], p=j['period'], x=k['text'],
+                                        why=self.T.get(k['code'], k['code'])))
+                else:
+                    bad.append(self.t('job_left', t=j['title'], p=j['period'], d=j['due_at']))
         for x in undated:
             bad.append(self.t('undated_item', i=x['id'], t=x['title'][:90]))
         start = r['started'][:16]
@@ -840,6 +860,8 @@ class Run:
                 print('- ' + x)
         if not (bad or notes or un):
             print(self.t('clean'))
+        if r['status'] == 'running':   # 1.9.2: run-end asks for it
+            self.do('note_gate', 'program', run, params={'violations': len(bad), 'unclassified': len(un)}, run=run)
         return 1 if (bad or un) else 0
 
     # ------------------------------------------------------------ writing
@@ -1042,7 +1064,77 @@ class Run:
                                   'checked_at': dd.get('checked_at'), 'checked_state': dd.get('checked_state')})
         if gate_file and os.path.exists(gate_file):
             out['gate'] = [x for x in open(gate_file, encoding='utf-8').read().splitlines() if x.strip()][:80]
+        return self.fit_panel(out)
+
+    # 1.9.2: the page's document has a limit of 256 KiB. With about 120 items waiting on others the data passed it, and
+    # from 13 to 26 December the owner's page could not be refreshed in full. The data is now always made to fit: what
+    # waits for the owner is touched last, nothing is dropped silently, and the page says what was shortened.
+    PANEL_MAX = 240 * 1024
+    PANEL_FAR = ('waiting', 'postponed', 'for_info', 'delegated')   # shortened first: nothing here waits for the owner
+    PANEL_NEAR = ('late', 'on_you', 'questions')
+
+    @staticmethod
+    def panel_bytes(obj):
+        return len(json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+
+    def fit_panel(self, out):
+        def clip(v, n):
+            v = str(v)
+            return v if len(v) <= n else v[:n - 1].rstrip() + '…'
+
+        for k in self.PANEL_FAR + self.PANEL_NEAR + ('drafts',):
+            out[k] = [{a: b for a, b in it.items() if b is not None and b != []} for it in out[k]]
+        short, omitted = set(), {}
+        over = lambda: self.panel_bytes(out) > self.PANEL_MAX - 600   # noqa: E731  (room for the note itself)
+
+        def shorten(keys, summary, last):
+            for k in keys:
+                if not over():
+                    return
+                for it in out[k]:
+                    for f, n in (('summary', summary), ('last', last)):
+                        if it.get(f) and len(it[f]) > n:
+                            it[f] = clip(it[f], n)
+                            short.add(k)
+
+        for n1, n2 in ((500, 200), (250, 140), (120, 90)):
+            shorten(self.PANEL_FAR, n1, n2)
+        while over() and len(out['session_prompts']) > 1:
+            out['session_prompts'].pop()
+            omitted['session_prompts'] = omitted.get('session_prompts', 0) + 1
+        if over():
+            for d in out['drafts']:
+                if len(d.get('text') or '') > 1500:
+                    d['text'] = clip(d['text'], 1500)
+                    short.add('drafts')
+        # a list longer than the page can hold: the late ones and the nearest dates stay
+        for k in self.PANEL_FAR:
+            if over() and out[k]:
+                rank = {it['id']: i for i, it in enumerate(sorted(out[k], key=lambda it: (
+                    not it.get('late'), it.get('due') or it.get('next_check') or '9999', it['id'])))}
+                while over() and out[k]:
+                    cut = max(1, len(out[k]) // 10)
+                    keep = len(out[k]) - cut
+                    ids = {i for i, _ in sorted(((it['id'], rank[it['id']]) for it in out[k]), key=lambda x: x[1])[:keep]}
+                    out[k] = [it for it in out[k] if it['id'] in ids]
+                    omitted[k] = omitted.get(k, 0) + cut
+        for n1, n2 in ((700, 200), (300, 140)):
+            shorten(self.PANEL_NEAR, n1, n2)
+        if short:
+            out['shortened'] = sorted(short)
+        if omitted:
+            out['omitted'] = omitted
+        if self.panel_bytes(out) > self.PANEL_MAX:
+            raise mdb.Refused(f'the panel data is {self.panel_bytes(out)} bytes after shortening, over the limit of '
+                              f'{self.PANEL_MAX}: shorten the run message or the job texts')
         return out
+
+    def write_panel(self, path, obj):
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump(obj, fh, ensure_ascii=False, separators=(',', ':'))
+        res = {'written': path, 'bytes': os.path.getsize(path), 'limit': self.PANEL_MAX}
+        res.update({k: obj[k] for k in ('shortened', 'omitted') if obj.get(k)})
+        return res
 
     def apply_panel(self, run, batches_file):
         """Apply what the owner submitted on the panel (1.8). Each batch becomes a session source; each line one door
@@ -1491,6 +1583,12 @@ class Run:
                                   'afterwards; do each one now, or record on it (story or act) what was done and what '
                                   'remains, then end the run: '
                                   + '; '.join(f"{x['id']} {x['title'][:60]}" for x in left[:15]))
+            # 1.9.2: a scheduled run never ends without its end-of-run check (on 13 December a run left five channels
+            # and its message carried no check, so the owner saw none of it)
+            if not json.loads(self.one('SELECT summary FROM run WHERE thing_id=?', (run,))[0] or '{}').get('gate'):
+                raise mdb.Refused(f'the end-of-run check did not run in this run: python3 tools/mrun.py gate --run {run}, '
+                                  'put its output first in the message to the owner, then end the run')
+        g = json.loads(self.one('SELECT summary FROM run WHERE thing_id=?', (run,))[0] or '{}').get('gate')
         p = {'failed': bool(failed)}
         if summary:
             p['summary'] = summary
@@ -1499,13 +1597,42 @@ class Run:
         st = self.one('SELECT started FROM run WHERE thing_id=?', (run,))
         if isinstance(res, dict):
             res = {**res, 'started': (st[0] if st else '')[:16], 'ended': self.now()[:16]}
+            if g:
+                res['end_of_run_check'] = g
         return res
+
+    # 1.9.2: "the capacity of this run" is the same excuse in another word (used on 21 December)
+    NO_REASON_RE = re.compile(r'(ضيق|الوقت|وقت|توفير|استهلاك|اختصار|سعة|طاقة التشغيل|\btime\b|\bsave\b|consumption|usage|'
+                              r'tokens?|too long|shorten|capacity|\bbudget\b)', re.I)
+
+    def job_id(self, job):
+        r = self.one("SELECT t.id, t.title FROM job j JOIN thing t ON t.id=j.thing_id WHERE t.id=? OR t.title=?",
+                     (int(job) if str(job).isdigit() else -1, str(job)))
+        if not r:
+            raise mdb.Refused(f'no job {job}')
+        return r
+
+    def job_skip(self, run, job, period, code, text):
+        """1.9.2: why a due job could not run in this run. It stays due: the next run meets it again."""
+        j = self.job_id(job)
+        if code not in ('tool_absent', 'page_failed', 'permission_refused'):
+            raise mdb.Refused('a due job is left only for tool_absent, page_failed or permission_refused')
+        if self.NO_REASON_RE.search(text or '') or len((text or '').strip()) < 15:
+            raise mdb.Refused('a due job is never left for time, length, capacity or consumption: run it, or name the '
+                              'tool, page or permission that failed')
+        if period not in [d['period'] for d in self.door.due_jobs() if d['job_id'] == j['id']]:
+            raise mdb.Refused(f'period {period} is not a due period of {j["title"]}')
+        return self.do('note_skip', 'claude', run, params={'channel': f'job:{j["title"]}:{period}', 'code': code,
+                                                           'text': text})
+
+    def job_switch(self, run, job, action, source, quote):
+        """1.9.2: the owner stops or restarts a job, in his own words from a session."""
+        return self.do(action, 'user', self.job_id(job)['id'], evidence=self.ev(source, quote), run=run)
 
     def skip(self, run, channel, code, text):
         self.channel_id(channel)
         # Time, length or consumption is never a reason to leave a channel unread (added in 1.6).
-        if re.search(r'(ضيق الوقت|الوقت|وقت|توفير|استهلاك|اختصار|\btime\b|\bsave\b|consumption|usage|tokens?|too long|shorten)',
-                     text or '', re.I):
+        if self.NO_REASON_RE.search(text or ''):
             raise mdb.Refused('a skip never rests on time, length or consumption; read the channel, or name the tool '
                               'failure, page failure, refused permission or what remains unread and why')
         # 1.9.1: "read in part" means part of the channel was read in this run. A channel never opened is not read in
@@ -1599,6 +1726,13 @@ class Run:
                 r'[?؟]', title + json.dumps(details or {}, ensure_ascii=False)):
             raise mdb.Refused('this item asks the user something (it holds a question mark): make it decision_needed '
                               'or reply_needed; for_info is only for what asks nothing of the user')
+        # 1.9.2: the same item from the same source is never opened twice (a script run again by mistake opened three)
+        for x in self.q("SELECT DISTINCT t.id, t.title FROM thing t JOIN followup f ON f.thing_id=t.id JOIN evidence e ON "
+                        "e.thing_id=t.id WHERE t.type=? AND f.status IN ('open','new','deferred') AND f.holder_id=? AND "
+                        "e.source_id=?", (type, p['holder'], source)):
+            if self.norm_q(x['title']) == self.norm_q(title):
+                raise mdb.Refused(f'item {x["id"]} is already open with this title, holder and source: update it (story or '
+                                  'act), never open it again')
         res = self.do('create', 'claude', type=type, params=p, evidence=self.ev(source, quote), run=run)
         # 1.8: the open items with the same counterparty, so the same promise is never opened twice
         parties = {x for x in (p['holder'], p.get('promised_by'), p.get('requested_by')) if x and x != self.me}
@@ -1838,6 +1972,13 @@ def main(argv=None):
     s = sub.add_parser('skip')
     for k in ('--run', '--channel', '--code', '--text'):
         s.add_argument(k, required=True)
+    s = sub.add_parser('job-skip')
+    for k in ('--run', '--job', '--period', '--code', '--text'):
+        s.add_argument(k, required=True)
+    for name in ('job-pause', 'job-resume'):
+        s = sub.add_parser(name)
+        for k in ('--run', '--job', '--source', '--quote'):
+            s.add_argument(k, required=True)
     s = sub.add_parser('watermark')
     for k in ('--run', '--channel', '--at'):
         s.add_argument(k, required=True)
@@ -1936,6 +2077,9 @@ def main(argv=None):
             'export': lambda: R.export(a.out),
             'run-start': lambda: R.run_start(a.kind, a.title),
             'run-end': lambda: R.run_end(run, a.failed, J(a.summary)),
+            'job-skip': lambda: R.job_skip(run, a.job, a.period, a.code, a.text),
+            'job-pause': lambda: R.job_switch(run, a.job, 'pause', a.source, a.quote),
+            'job-resume': lambda: R.job_switch(run, a.job, 'resume', a.source, a.quote),
             'skip': lambda: R.skip(run, a.channel, a.code, a.text),
             'watermark': lambda: R.watermark(run, a.channel, a.at),
             'record': lambda: R.record(run, a.channel, a.type, a.external_id, a.title, a.date, a.permalink,
@@ -1964,7 +2108,7 @@ def main(argv=None):
             'issues': lambda: R.issues(a.all),
             'version': lambda: R.version(),
             'unreadable': lambda: R.unreadable(run, a.source, a.reason),
-            'panel-data': lambda: R.write_json(a.out, R.panel_data(
+            'panel-data': lambda: R.write_panel(a.out, R.panel_data(
                 open(a.message, encoding='utf-8').read() if a.message else None, a.gate_file,
                 json.load(open(a.jobs, encoding='utf-8')) if a.jobs else None, run)),
             'apply-panel': lambda: R.write_json(a.out, R.apply_panel(run, a.file)),

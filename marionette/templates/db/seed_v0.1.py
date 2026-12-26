@@ -80,7 +80,7 @@ ACTION_AR = {
     'start_work': 'بدء العمل على المشكلة', 'resolve': 'حل المشكلة', 'append': 'إضافة نص إلى المشكلة',
     'retract_evidence': 'سحب سطر قصة مكرر دون حذفه',
     'check': 'فحص المسودة في قناتها: ما زالت تنتظر',
-    'auto_close': 'إغلاق تلقائي بعد ظهوره في تقريرين', 'learn': 'حفظ ما عدّله صاحب النظام درسًا للمسودات',
+    'note_gate': 'تسجيل فحص نهاية التشغيل', 'auto_close': 'إغلاق تلقائي بعد ظهوره في تقريرين', 'learn': 'حفظ ما عدّله صاحب النظام درسًا للمسودات',
 }
 
 U, C, P = 'user', 'claude', 'program'
@@ -127,6 +127,8 @@ A(R('for_info', 'show', [P, C], ('new',), evidence_for=()))
 A(R('for_info', 'mark_seen', [U], ('new',), to='seen'))
 # 1.9: shown in two reports and not pressed, it closes by itself
 A(R('for_info', 'auto_close', [P], ('new',), to='seen', evidence_for=()))
+# 1.9.2: a duplicate opened by mistake is merged into the one kept (Claude: only when both rest on the same source)
+A(R('for_info', 'merge', [C, U], ('new',), to='seen'))
 A(R('for_info', 'convert', [U, C], ('new', 'seen')))
 A(R('for_info', 'assign', [C, U], ('new',)))
 # a for-information thing still new keeps its next-step holder and dates current,
@@ -225,6 +227,8 @@ A(R('run', 'start', [P], to='running'))
 A(R('run', 'close', [P], ('running',)))
 # a run records each enabled channel it did not read, with a reason from a closed list
 A(R('run', 'note_skip', [C, P], ('running',), evidence_for=()))
+# 1.9.2: the end-of-run check records that it ran
+A(R('run', 'note_gate', [P], ('running',), evidence_for=()))
 
 # Values Claude set by inference stay marked until confirmed
 A(R('followup', 'confirm_values', [C, U]))

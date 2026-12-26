@@ -96,12 +96,12 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 </div>
 
 <script>
-/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such; 1.9: "I sent it after editing", "I follow it in its own session" with the prompt to copy, postponed items hidden until their date, a day off marked, a for-information item closes by itself after two reports; 1.9.1: the page warns when it is not the release of the programs).
+/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such; 1.9: "I sent it after editing", "I follow it in its own session" with the prompt to copy, postponed items hidden until their date, a day off marked, a for-information item closes by itself after two reports; 1.9.1: the page warns when it is not the release of the programs; 1.9.2: says what was shortened or left out to fit its limit; days counted in correct Arabic).
    Data: report/current (written by Marionette with mrun.py panel-data); batches/<id> (written here on Submit,
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
   const DEFAULT_LANG = "en";
-  const PAGE_RELEASE = "1.9.1";   // 1.9.1: the page warns when the programs that wrote report/current are another release
+  const PAGE_RELEASE = "1.9.2";   // 1.9.1: the page warns when the programs that wrote report/current are another release
   const DRAFT_KEY = "marionette-panel-draft-v2";
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -139,7 +139,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
         accept: ["Agreed"], postpone: ["Not now", "Waiting for something first"] },
       hint: "Marionette never sends mail in your name: it writes the draft and the send button stays yours.",
       quick: ["In 3 hours", "Tomorrow morning", "End of this week", "Next week", "In two weeks"], when: "When?", orPick: "Or pick a day and time", backOn: "Comes back to you: ",
-      late: "late", due: "due ", today: "today", ago: (n) => `${n} days ago`, at: "with ", to: "to ", rec: "Recommended: ", draftText: "Draft text", open: "Open the message",
+      late: "late", due: "due ", today: "today", ago: (n) => n === 1 ? "1 day ago" : `${n} days ago`, at: "with ", to: "to ", rec: "Recommended: ", draftText: "Draft text", open: "Open the message",
       yourAnswer: "Your answer: ", who: "To whom?", whoPh: "Email of the new holder", next: "Their next step", nextPh: "What do they do next?", hdate: "Their date (optional)",
       option: "Option", pick: "Pick an option…", ans: "Your answer", ansPh: "Your answer",
       choose: "Choose one:", other: "None of these: I will write my own answer", recShort: "recommended", otherPh: "Write your answer in your own words.",
@@ -147,12 +147,13 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       sending: "Submitting…", sent: (n) => `Submitted ${n}. The next run or any session applies them; the result shows beside each item.`,
       sendFail: (m) => `Not saved: ${m}. Your choices are kept in this browser; try again.`, noData: "No data yet. Open the page from your Claude account.",
       noDb: "This page needs its own database and cannot run in this view. Open it from your Claude account.", readFail: (m) => `Could not read the data: ${m}`,
+      shortened: "Texts here are shortened to fit the page; Marionette keeps each item in full.", omitted: (n) => `Not shown here for lack of room: ${n}. Ask Marionette for the full list.`,
       oldPage: (p, r) => `This page is release ${p} and Marionette is release ${r}: Marionette must publish the new page. Some buttons may be missing until then.`,
     },
     ar: {
       title: "لوحة ماريونيت", loading: "تُحمَّل البيانات…", built: (t, z) => `آخر تحديث ${t} (${z})`, submit: "إرسال",
-      bar0: "اختر إجراءً لبند، ثم أرسل.", barBad: (n, b) => `${n} مختارة، ${b} منها ينقصها توجيه أو سبب أو حقل مطلوب.`,
-      barOk: (n) => `${n} مختارة وجاهزة للإرسال.`, empty: "لا بيانات بعد. يكتبها ماريونيت في تشغيله الدوري التالي، ثم تظهر البنود بأزرارها.",
+      bar0: "اختر إجراءً لبند، ثم أرسل.", barBad: (n, b) => `عدد البنود المختارة: ${n}، وينقص بعضها توجيه أو سبب أو حقل مطلوب، وعددها: ${b}.`,
+      barOk: (n) => `عدد البنود الجاهزة للإرسال: ${n}.`, empty: "لا بيانات بعد. يكتبها ماريونيت في تشغيله الدوري التالي، ثم تظهر البنود بأزرارها.",
       nothing: "لا شيء هنا الآن.", runMsg: "رسالة التشغيل كاملة", jobs: "مخرجات أعمال اليوم", gate: "فحص نهاية التشغيل",
       sections: { late: "التزاماتك المتأخرة", on_you: "عليك الآن", questions: "أسئلة تنتظر قرارك", drafts: "مسودات تنتظرك",
         delegated: "فوّضتَها لماريونيت", for_info: "للعلم", waiting: "بانتظار الآخرين", done: "تم اليوم",
@@ -180,14 +181,15 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
         accept: ["موافق"], postpone: ["ليس الآن", "أنتظر شيئًا أولًا"] },
       hint: "لا يرسل ماريونيت بريدًا باسمك: يكتب المسودة وتبقى ضغطة الإرسال لك.",
       quick: ["بعد 3 ساعات", "غدًا صباحًا", "آخر هذا الأسبوع", "الأسبوع القادم", "بعد أسبوعين"], when: "متى؟", orPick: "أو اختر يومًا ووقتًا", backOn: "سيعود إليك: ",
-      late: "متأخر", due: "الموعد ", today: "اليوم", ago: (n) => `منذ ${n} يومًا`, at: "عند ", to: "إلى ", rec: "المقترح: ", draftText: "نص المسودة", open: "افتح الرسالة",
+      late: "متأخر", due: "الموعد ", today: "اليوم", ago: (n) => n === 1 ? "منذ يوم" : n === 2 ? "منذ يومين" : (n % 100 >= 3 && n % 100 <= 10) ? `منذ ${n} أيام` : n % 100 < 3 ? `منذ ${n} يوم` : `منذ ${n} يومًا`, at: "عند ", to: "إلى ", rec: "المقترح: ", draftText: "نص المسودة", open: "افتح الرسالة",
       yourAnswer: "جوابك: ", who: "إلى من؟", whoPh: "البريد الإلكتروني لصاحب الخطوة", next: "الخطوة التالية عنده", nextPh: "ما خطوته التالية؟", hdate: "موعده (اختياري)",
       option: "الخيار", pick: "اختر خيارًا…", ans: "جوابك", ansPh: "جوابك",
       choose: "اختر واحدًا:", other: "لا شيء مما سبق: سأكتب جوابي", recShort: "المقترح", otherPh: "اكتب جوابك بكلماتك.",
       wait: "أُرسل، وينتظر التطبيق في التشغيل التالي أو جلسة.", ok: "✓ طُبّق", no: "لم يُطبَّق: ", unknown: "سبب غير معروف", undo: "تراجع",
-      sending: "يُرسَل…", sent: (n) => `أُرسل ${n} بند. يطبّقها التشغيل التالي أو أي جلسة تفتحها، وتظهر النتيجة بجانب كل بند.`,
+      sending: "يُرسَل…", sent: (n) => `أُرسل ما اخترته، وعدد البنود: ${n}. يطبّقها التشغيل التالي أو أي جلسة تفتحها، وتظهر النتيجة بجانب كل بند.`,
       sendFail: (m) => `لم يُحفظ الإرسال: ${m}. اختياراتك محفوظة في هذا المتصفح؛ حاول مرة أخرى.`, noData: "لم تصل البيانات بعد. افتح الصفحة من حسابك في Claude.",
       noDb: "هذه الصفحة تحتاج قاعدة بياناتها، ولا تعمل في هذا العرض. افتحها من حسابك في Claude.", readFail: (m) => `تعذّرت قراءة البيانات: ${m}`,
+      shortened: "اختُصرت النصوص هنا لتتسع لها الصفحة، ونص كل بند كامل عند ماريونيت.", omitted: (n) => `بنود لا تتسع لها الصفحة، وعددها: ${n}. اطلب القائمة كاملة من ماريونيت.`,
       oldPage: (p, r) => `هذه الصفحة من الإصدار ${p} وماريونيت من الإصدار ${r}: يجب أن ينشر ماريونيت الصفحة الجديدة. قد تنقص بعض الأزرار حتى ذلك.`,
     },
   };
@@ -394,6 +396,9 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       const body = el("div","list");
       if (!list.length) body.append(el("div","empty", L.nothing));
       for (const it of list) body.append(renderItem(it, kind, false));
+      // 1.9.2: what was shortened or left out to keep the data within the page's limit is said, never silent
+      if ((report.shortened || []).includes(key)) body.append(el("div","last", L.shortened));
+      if ((report.omitted || {})[key]) body.append(el("div","last", L.omitted(report.omitted[key])));
       root.append(section(L.sections[key], list.length, open || list.some(x => sel[String(x.id)]), body));
     }
     if (Array.isArray(report.session_prompts) && report.session_prompts.length) {
@@ -406,6 +411,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
         cb.onclick = async () => { try { await navigator.clipboard.writeText(sp.text || ""); cb.textContent = L.copied; } catch (e) { const rg = document.createRange(); rg.selectNodeContents(pre); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); d.open = true; } };
         row.append(cb); b.append(row); body.append(b);
       }
+      if ((report.omitted || {}).session_prompts) body.append(el("div","last", L.omitted(report.omitted.session_prompts)));
       root.append(section(L.sections.prompts, report.session_prompts.length, true, body));
     }
     if (Array.isArray(report.jobs) && report.jobs.length) {

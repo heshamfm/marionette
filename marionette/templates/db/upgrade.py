@@ -142,7 +142,20 @@ PUBLISHED['1.9'] = {
     'run_gate.py': '1c1710fd6f57778e6e1e62571685d4e927d7951863ace32accaead84a797947a',
     'build_status.py': '09bd0fcc3146cc214d7290881af38242436e2e33abcf937bcc6887a00a23d93f',
 }
-RELEASES = ('1.5', '1.6', '1.7', '1.8', '1.8.1', '1.8.2', '1.8.3', '1.9', '1.9.1')   # in order; the data fixes of each release after the installed one are applied
+PUBLISHED['1.9.1'] = {
+    'mdb.py': '9bc79f3fd086b2b1131c5dc00dc4185eaa1e3e7c0e19f4715b227e47c32f556c',
+    'mrun.py': 'e9415d09468b93a1046a0c92382a0f756ccf6c0bd36c07e1408b835059974e91',
+    'schema_v0.1.sql': '467ac65fec46daad9918301652fec374d34173d9440b660c3921492cf01d4ec0',
+    'seed_v0.1.py': 'ccd58ba169f14478548300d6b25659b6d94ddf9750550e75f4a448d381a60d9b',
+    'migrate.py': '8c3fd0aa749a8d874306ba9056daa00f17ab589c8ce67265f5da4ebf98d311d2',
+    'upgrade.py': 'c7a74010f2690426a6693dee0f93dc6108ca5fbbec08e6f97279c68ca9fcba9c',
+    'drive_files.py': '5da71a827a19397e76b591eb4cb5e63c019cf70381fc97cad126afcd49ce33fb',
+    'db_usage.md': 'edcd50e4e1820edeebfcb5e1f22c0d7081b1a648085a2af44e95b6cd3a944fc1',
+    'brief.py': 'adfa4519e75e39babd15a4c1c7dc3224deec8ca042437af8d61ae5d95feefa2d',
+    'run_gate.py': '1c1710fd6f57778e6e1e62571685d4e927d7951863ace32accaead84a797947a',
+    'build_status.py': '09bd0fcc3146cc214d7290881af38242436e2e33abcf937bcc6887a00a23d93f',
+}
+RELEASES = ('1.5', '1.6', '1.7', '1.8', '1.8.1', '1.8.2', '1.8.3', '1.9', '1.9.1', '1.9.2')   # in order; the data fixes of each release after the installed one are applied
 
 
 def sha(path):

@@ -45,6 +45,8 @@ open(os.path.join(F, 'decisions.md'), 'w').write('')
 
 
 def mr(*a):
+    if a[0] == 'run-end' and '--failed' not in a:   # 1.9.2: a scheduled run runs its check before it ends
+        run([MR, 'gate', '--run', a[a.index('--run') + 1], '--channels-file', os.devnull], env=ENV)
     return run([MR] + list(a), env=ENV)
 
 

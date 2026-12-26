@@ -57,7 +57,7 @@ def gate(r):
     return p.returncode, p.stdout
 
 
-check('the programs are release 1.9.1', mdb.VERSION == '1.9.1', mdb.VERSION)
+check('the programs are release 1.9.1 or later', tuple(map(int, mdb.VERSION.split('.'))) >= (1, 9, 1), mdb.VERSION)
 
 d2 = mdb.Door(DB)
 d2.ctx = {'actor': 'program', 'action': 'create', 'run': None, 'evidence_id': None, 'held': None}
@@ -147,7 +147,7 @@ check('the page warns in both languages when the releases differ', page.count('o
 sys.path.insert(0, DB_T)
 import upgrade  # noqa: E402
 check('1.9.1 follows 1.9 in the releases the upgrade knows',
-      upgrade.RELEASES[-2:] == ('1.9', '1.9.1') and '1.9' in upgrade.PUBLISHED)
+      upgrade.RELEASES[upgrade.RELEASES.index('1.9') + 1] == '1.9.1' and '1.9' in upgrade.PUBLISHED)
 json.dump({'panel': {'url': 'https://claude.ai/artifact/x'}}, open(os.path.join(F, 'state.json'), 'w'))
 os.makedirs(os.path.join(F, 'tools'), exist_ok=True)
 for n in ('db_usage.md',):
@@ -163,7 +163,7 @@ check('the skill tells a session to work before reporting', 'work before reporti
 check('the skill tells a session to do what the panel handed over in that same session',
       'then does what they hand to Marionette in that same session' in skill)
 check('the skill names the after_upgrade steps', 'after_upgrade' in skill)
-check('the skill says 1.9.1', 'Skill version 1.9.1' in skill)
+check('the skill still says what 1.9.1 changed', '1.9.1:' in skill)
 
 bad = [r for r in res if not r[1]]
 for n, ok, info in res:

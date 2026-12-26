@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.9.2 (2026-12-26)
+
+### Why this release exists
+
+Found in the first installation between 13 and 26 December 2026, by its auditor and its owner:
+
+- The panel page could not be refreshed in full from 13 December: its data had grown to about 300 KB, over the 256 KiB
+  limit of the page's document, because about 200 items were waiting on others. Runs sent a few sections by hand, so
+  the owner read old lists.
+- A scheduled run left five channels and 115 checks, and its message carried no end-of-run check, so the owner saw
+  none of it. Nothing in the program asked for the check.
+- A run left three due jobs, and another put one off for "the capacity of this run", a reason the time filter did not
+  know.
+- The owner restarted a job he had stopped for a week, and the program listed the five periods of the pause as late.
+- A script run twice by mistake opened three items twice, and a duplicate for-information item could not be closed.
+- `README.md` still said 1.8.3 two releases later, and the panel wrote "1 days ago" and, in Arabic, the wrong form of
+  "days" for most numbers.
+
+### What changed
+
+- `mrun.py panel-data` always writes data that fits (240 KiB at most, compact). It shortens first what does not wait
+  for the owner, then leaves out the farthest of those items if it must, prints what it did (`shortened`, `omitted`),
+  and the page says so in the same section. What waits for the owner is never left out.
+- `mrun.py run-end` refuses to end a scheduled run whose `gate` did not run (new door action `note_gate`), and prints
+  when the check ran and how many violations it found.
+- `mrun.py gate` names every job that was due when a scheduled run started and was not run. New `mrun.py job-skip`
+  records the tool, page or permission that failed. "Capacity" joins time, length and consumption among the refused
+  reasons, for channels too.
+- New `mrun.py job-pause` and `job-resume`. A resumed job owes nothing for the periods of the pause; a period due
+  before the pause and never done is named.
+- `mrun.py new-item` refuses an item already open with the same title, holder and source. A for-information item can be
+  merged into the one kept; for Claude, only when both rest on the same source.
+- Panel: days are counted in correct English and Arabic, and counts in Arabic no longer disagree with their noun.
+- A test fails when `README.md`, the skill, the page and the programs do not name the same release.
+
+### Upgrading
+
+Run the upgrade: it replaces the programs and adds three permission lines; no data is changed. Then publish the panel
+page of 1.9.2 to the same link and give the owner the skill of 1.9.2. A run card that ends a run without the check must
+run `gate` before `run-end`.
+
 ## 1.9.1 (2026-12-06)
 
 ### Why this release exists
