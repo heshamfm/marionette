@@ -1416,18 +1416,32 @@ class Run:
             raise mdb.Refused(f'no item {tid}')
         mine = {p for _, p in self.parties(tid)} | {base['holder_id']}
         mine -= set(me_mar)
-        words = self.dup_words(base['title'] + ' ' + (base['details'] or ''))
+        twords = self.dup_words(base['title'])
+        words = twords | self.dup_words(base['details'] or '')
         out = []
-        for r in self.q("SELECT t.id, t.title, t.type, f.details, f.holder_id, f.status FROM thing t JOIN followup f "
-                        "ON f.thing_id=t.id WHERE f.status IN ('open','new','deferred') AND t.id<>? AND t.type IN "
-                        "('commitment','reply_needed','decision_needed','for_info')", (tid,)):
+        rows = self.q("SELECT t.id, t.title, t.type, f.details, f.holder_id, f.status FROM thing t JOIN followup f "
+                      "ON f.thing_id=t.id WHERE f.status IN ('open','new','deferred') AND t.id<>? AND t.type IN "
+                      "('commitment','reply_needed','decision_needed','for_info')", (tid,))
+        # a word found in many open titles (a colleague's name, "meeting", "follow-up") says little: it weighs less
+        df = {}
+        for r in rows:
+            for w in self.dup_words(r['title']):
+                df[w] = df.get(w, 0) + 1
+        weight = lambda w: 3 if df.get(w, 0) <= 3 else (1 if df.get(w, 0) <= 10 else 0)  # noqa: E731
+        for r in rows:
+            if json.loads(r['details'] or '{}').get('follows') is not None:
+                continue   # Marionette's own follow-up items (the "[duplicate]" item itself) are never the twin
             theirs = ({p for _, p in self.parties(r['id'])} | {r['holder_id']}) - set(me_mar)
             same_party = bool(mine & theirs)
-            common = words & self.dup_words(r['title'] + ' ' + (r['details'] or ''))
-            score = (5 if same_party else 0) + len(common)
-            if score >= 3 and (same_party or len(common) >= 3):
+            # the title says what the promise is: its words weigh most; a counterparty in common only adds to them
+            in_title = twords & self.dup_words(r['title'])
+            common = words & (self.dup_words(r['title']) | self.dup_words(r['details'] or ''))
+            strong = sum(weight(w) for w in in_title)
+            score = strong + min(len(common - in_title), 4) + (2 if same_party else 0)
+            if strong >= 6 or (same_party and strong >= 3):
                 out.append({'id': r['id'], 'title': r['title'], 'type': r['type'], 'status': r['status'],
-                            'same_counterparty': same_party, 'words_in_common': sorted(common)[:12], 'score': score})
+                            'same_counterparty': same_party, 'title_words_in_common': sorted(in_title)[:12],
+                            'score': score})
         out.sort(key=lambda x: (-x['score'], x['id']))
         return {'item': tid, 'title': base['title'], 'candidates': out[:limit],
                 'rule': 'read each candidate (mrun.py item) before merging; keep the fuller story; story line with both '
