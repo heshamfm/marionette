@@ -96,12 +96,12 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 </div>
 
 <script>
-/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such; 1.9: "I sent it after editing", "I follow it in its own session" with the prompt to copy, postponed items hidden until their date, a day off marked, a for-information item closes by itself after two reports; 1.9.1: the page warns when it is not the release of the programs; 1.9.2: says what was shortened or left out to fit its limit; days counted in correct Arabic).
+/* Marionette by Hesham Elmahdy (github.com/heshamfm): the panel page (release 1.8.2: every remark optional; files named in an item show their path; a draft shows its link and what the last run found; a question lists its options one per line and always offers "none of these"; 1.8.3: a ready phrase is marked as such; 1.9: "I sent it after editing", "I follow it in its own session" with the prompt to copy, postponed items hidden until their date, a day off marked, a for-information item closes by itself after two reports; 1.9.1: the page warns when it is not the release of the programs; 1.9.2: says what was shortened or left out to fit its limit; days counted in correct Arabic; 1.9.3: "Duplicate", and "Start a new session on it").
    Data: report/current (written by Marionette with mrun.py panel-data); batches/<id> (written here on Submit,
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
   const DEFAULT_LANG = "en";
-  const PAGE_RELEASE = "1.9.2";   // 1.9.1: the page warns when the programs that wrote report/current are another release
+  const PAGE_RELEASE = "1.9.3";   // 1.9.1: the page warns when the programs that wrote report/current are another release
   const DRAFT_KEY = "marionette-panel-draft-v2";
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -121,8 +121,8 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
         hand_over: "Hand it to someone", note: "Note only", seen: "Seen", accept: "Agree with the recommendation", answer: "Another answer",
         sent_as_is: "I sent it as is", discarded: "I discarded it", take_back: "Take it back", strike_short: "Strike it out",
         delegate_info: "Marionette checks and comes back", decide: "You decide", follow: "Marionette follows it up", new_instr: "New instructions", more: "More instructions",
-        change_holder: "Change who holds it", sent_edited: "I sent it after editing", own_session: "I follow it in its own session" },
-      reason: { delegate_full: ["Your instructions to Marionette", "What exactly do you want?"], delegate_ask: ["What should it prepare?", "For example: read the offer and tell me what you think before any reply"],
+        change_holder: "Change who holds it", sent_edited: "I sent it after editing", own_session: "I follow it in its own session", duplicate: "Duplicate", new_session: "Start a new session on it" },
+      reason: { new_session: ["What should the new session do?", "Optional. Empty: Marionette decides the most useful next step"], delegate_full: ["Your instructions to Marionette", "What exactly do you want?"], delegate_ask: ["What should it prepare?", "For example: read the offer and tell me what you think before any reply"],
         take_back: ["Why take it back?", "For example: I will handle it myself"], custom: ["Your instructions to Marionette", "Write exactly what you want. It applies to this item only; a standing rule is asked about first."],
         hand_over: ["Your note", "For example: agreed in today's meeting"], not_needed: ["How did it end?", "For example: a colleague handled it by phone"],
         answer: ["Your note", "Why this answer?"], note: ["Your note", "Kept in the item's story"], _: ["Note", "Optional, kept word for word in the item's story."] },
@@ -133,6 +133,8 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       draftHint: "Marionette finds out by itself whether a draft was sent. Use these buttons only to correct it.",
       dayOff: (d) => `day off (${d})`, shown: (n) => `shown ${n} of 2 times; closes by itself after the second`,
       openPage: "Open the page", copyPrompt: "Copy the prompt", promptFile: "Saved in: ", ownHint: "Closes it here. Marionette writes the full prompt for the new session; it appears under \"Prompts for your own sessions\" after the next run.",
+      dupHint: "No need to say of what. Marionette finds the twin, keeps the fuller one, records both versions in its story and closes the other. If it is not sure, it comes back to you with the closest ones.",
+      newSessionHint: "Marionette writes the full prompt and starts a new session on this item at its next run. Write what the session should do, or leave it empty and Marionette decides the most useful next step. Nothing is sent: replies become drafts.",
       until: "hidden until ", days: { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" },
       chips: { done: ["I did it myself", "Done in a meeting", "Done by phone or chat"], strike: ["Not important", "Not mine", "I will not work on it"],
         not_needed: ["Someone else handled it", "Things changed"], seen: ["Read it"], sent_as_is: ["Sent it"], discarded: ["No longer suitable", "Replied another way"],
@@ -163,8 +165,8 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
         hand_over: "سلِّمه لشخص", note: "ملاحظة فقط", seen: "اطّلعتُ عليه", accept: "موافق على المقترح", answer: "جواب آخر",
         sent_as_is: "أرسلتُها كما هي", discarded: "تخلّصتُ منها", take_back: "أسترجعه لنفسي", strike_short: "اشطبه",
         delegate_info: "ماريونيت يتحقق ويرجع إليّ", decide: "قرّر أنت", follow: "ماريونيت يتابعه بنفسه", new_instr: "تعليمات جديدة", more: "توجيه إضافي",
-        change_holder: "غيّر صاحب الخطوة", sent_edited: "أرسلتُها بعد التعديل", own_session: "أتابعه في جلسة مستقلة" },
-      reason: { delegate_full: ["توجيهاتك لماريونيت", "ماذا تريد بالضبط؟"], delegate_ask: ["ماذا يحضّر لك؟", "مثل: اقرأ العرض وقل لي رأيك قبل أي رد"],
+        change_holder: "غيّر صاحب الخطوة", sent_edited: "أرسلتُها بعد التعديل", own_session: "أتابعه في جلسة مستقلة", duplicate: "مكرر", new_session: "ابدأ جلسة جديدة تعمل عليه" },
+      reason: { new_session: ["ماذا تفعل الجلسة الجديدة؟", "اختياري. إن تُرك فارغًا يقرر ماريونيت أنفع خطوة تالية"], delegate_full: ["توجيهاتك لماريونيت", "ماذا تريد بالضبط؟"], delegate_ask: ["ماذا يحضّر لك؟", "مثل: اقرأ العرض وقل لي رأيك قبل أي رد"],
         take_back: ["لماذا تسترجعه؟", "مثل: سأتولاه بنفسي"], custom: ["تعليماتك لماريونيت", "اكتب ما تريده بالضبط. يُنفَّذ على هذا البند وحده، وإن كان قاعدة عامة يُسأل عنها أولًا."],
         hand_over: ["ملاحظتك", "مثل: اتفقنا في اجتماع اليوم"], not_needed: ["كيف انتهى؟", "مثل: تولاه زميل بالهاتف"],
         answer: ["ملاحظتك", "لماذا هذا الجواب؟"], note: ["ملاحظتك", "تُحفظ في قصة البند"], _: ["ملاحظة", "اختيارية، وتُحفظ بنصها في قصة البند."] },
@@ -175,6 +177,8 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       draftHint: "ماريونيت يعرف وحده هل أُرسلت المسودة. استعمل هذه الأزرار للتصحيح فقط.",
       dayOff: (d) => `يوم عطلة (${d})`, shown: (n) => `ظهر ${n} من مرتين، ويُغلق وحده بعد الثانية`,
       openPage: "افتح الصفحة", copyPrompt: "انسخ النص", promptFile: "محفوظ في: ", ownHint: "يُغلق هنا. يكتب ماريونيت نص الجلسة الجديدة كاملًا، ويظهر تحت «نصوص لجلساتك المستقلة» بعد التشغيل التالي.",
+      dupHint: "لا حاجة لذكر مكرر ماذا. يجد ماريونيت البند الآخر، ويبقي الأكمل، ويسجل الصيغتين في قصته، ويغلق الآخر. إن لم يتأكد، يعود إليك بالأقرب.",
+      newSessionHint: "يكتب ماريونيت نص الجلسة كاملًا ويبدأ جلسة جديدة تعمل على هذا البند في تشغيله التالي. اكتب ما تريد من الجلسة، أو اتركه فارغًا فيقرر ماريونيت أنفع خطوة تالية. لا يُرسل شيء: الردود تصير مسودات.",
       until: "مخفي حتى ", days: { sun: "الأحد", mon: "الاثنين", tue: "الثلاثاء", wed: "الأربعاء", thu: "الخميس", fri: "الجمعة", sat: "السبت" },
       chips: { done: ["أنجزتُه بنفسي", "تم في اجتماع", "تم بالهاتف أو المحادثة"], strike: ["غير مهم", "لا يخصني", "لن أعمل عليه"],
         not_needed: ["تولاه غيري", "تغير الوضع"], seen: ["قرأتُه"], sent_as_is: ["أرسلتُها"], discarded: ["لم تعد مناسبة", "رددتُ بطريق آخر"],
@@ -204,18 +208,18 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
 
   // what each kind of item may do; the door decides in the end, and a refusal comes back beside the item
   const ACTS = {
-    mine: ["done","strike","not_needed","postpone","delegate_full","delegate_ask","custom","hand_over","own_session","note"],
-    info: ["seen",["delegate_ask","delegate_info"],"custom","own_session","note"],
-    question: ["accept","answer",["delegate_full","decide"],"own_session","note"],
+    mine: ["done","strike","not_needed","postpone","delegate_full","delegate_ask","custom","hand_over","new_session","own_session","duplicate","note"],
+    info: ["seen",["delegate_ask","delegate_info"],"custom","new_session","own_session","duplicate","note"],
+    question: ["accept","answer",["delegate_full","decide"],"new_session","own_session","duplicate","note"],
     draft: ["sent_as_is","sent_edited","discarded","custom"],
-    waiting: ["done",["strike","strike_short"],"not_needed","postpone",["delegate_full","follow"],"custom",["hand_over","change_holder"],"own_session","note"],
-    delegated: ["take_back","done",["strike","strike_short"],["custom","new_instr"],"own_session",["note","more"]],
+    waiting: ["done",["strike","strike_short"],"not_needed","postpone",["delegate_full","follow"],"custom",["hand_over","change_holder"],"new_session","own_session","duplicate","note"],
+    delegated: ["take_back","done",["strike","strike_short"],["custom","new_instr"],"new_session","own_session","duplicate",["note","more"]],
   };
   const SECTIONS = [["late","mine",true],["on_you","mine",true],["questions","question",true],["drafts","draft",true],
                     ["delegated","delegated",true],["for_info","info",true],["waiting","waiting",false],["postponed","mine",false]];
   // 1.8.2 (the first owner, 2026-11-27): the remark is optional for every action; one or two may become required later
   const OPTIONAL = new Set(["done","strike","seen","sent_as_is","discarded","postpone","accept","take_back",
-                            "not_needed","hand_over","note","delegate_full","delegate_ask","custom","answer","sent_edited","own_session"]);
+                            "not_needed","hand_over","note","delegate_full","delegate_ask","custom","answer","sent_edited","own_session","duplicate","new_session"]);
 
   // quick postpone times in the owner's zone and working week
   function zoneNow(tz) { const p = new Intl.DateTimeFormat("en-CA",{timeZone:tz||"UTC",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date()); const g = t => Number(p.find(x => x.type === t).value); return new Date(Date.UTC(g("year"), g("month")-1, g("day"), g("hour") % 24, g("minute"))); }
@@ -345,6 +349,8 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
       }
       if (["delegate_full","delegate_ask","custom"].includes(cur.action)) f.append(el("div","last", L.hint));
       if (cur.action === "own_session") f.append(el("div","last", L.ownHint));
+      if (cur.action === "duplicate") f.append(el("div","last", L.dupHint));
+      if (cur.action === "new_session") f.append(el("div","last", L.newSessionHint));
       if (cur.action === "accept" && cur.answer) f.append(el("div","last", L.yourAnswer + cur.answer));
       if (cur.action === "hand_over") {
         const h = el("input"); h.type = "email"; h.id = "h-" + id; h.placeholder = L.whoPh; h.value = cur.holder || ""; h.dir = "ltr";

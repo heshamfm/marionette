@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.9.3 (2026-12-28)
+
+### Why this release exists
+
+Asked by the owner of the first installation on 27 December 2026, reading his panel:
+
+- "Some of the tasks on the dashboard are actually duplicates. I find it written in one way, and then I find another
+  task written in another way. There should be an option to say that this is a duplicate, and I don't need to say what
+  it is duplicated with." The panel had no such button, and the door let Claude merge two items only when both rested
+  on the same source, which two versions of one promise from two meetings never do.
+- "There should be a button to say, create a new Claude Cowork session and start working on this. I might write in
+  the remarks what exactly I need. If I don't write anything, then you should judge what that new session should do."
+  The panel could only close an item and hand him a prompt to paste himself.
+
+### What changed
+
+- Panel: a "Duplicate" button on every item the owner can act on. No text is needed. `apply-panel` opens an item for
+  Marionette (tag "[duplicate]"); the run finds the twin with the new `mrun.py duplicates --item I` (open items with
+  the same counterparty or the most words in common, best first), keeps the fuller story, writes both versions in it,
+  and merges the other. If no candidate is clearly the same promise, it hands the item back with the closest ones.
+- The door lets Claude merge two items from different sources while the owner's "duplicate" item on one of them is
+  open. Otherwise the 1.9.2 rule stands (same source only).
+- Panel: a "Start a new session on it" button. The remark is optional. The program writes the session prompt with a
+  section on what the owner asked, or, when he wrote nothing, that the session decides the most useful next step
+  itself, and the rules it works by (drafts only, the owner's hard limits, record on the item). The run starts the
+  session as a one-shot scheduled task; when it cannot (the tool is missing, refused or waits for approval), it hands
+  the item to the owner with the prompt's path, and the panel shows the prompt with its copy button.
+
+### Upgrading
+
+Run the upgrade: it replaces the programs; no permission line or data changes. Then publish the panel page of 1.9.3 to
+the same link and give the owner the skill of 1.9.3.
+
 ## 1.9.2 (2026-12-26)
 
 ### Why this release exists

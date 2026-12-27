@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.9.2.
+"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.9.3.
 
 What the scheduled runs and the sessions use in an installation that keeps its memory in the database,
 instead of editing the files (index.tsv, items/, drafts.tsv, questions.md, reminders/, data/disposition.tsv,
@@ -65,6 +65,9 @@ Usage (DB defaults to $MARIONETTE_DB, else ../db/marionette.db beside this progr
   mrun.py job-skip --run ID --job J --period P --code tool_absent|page_failed|permission_refused --text WHY
                                                              a due job a scheduled run could not run; it stays due
   mrun.py job-pause | job-resume --run ID --job J --source SESSION --quote "the owner's words"
+ 1.9.3
+  mrun.py duplicates --item I                                the open items most likely to be the same promise as I,
+                                                             best first (after the owner pressed "duplicate")
  WHO is "me", a party number, or an email address of a recorded party.
 """
 import argparse
@@ -145,6 +148,13 @@ TEXT = {
   'draft_unchecked': 'Draft {i} waits for the owner and this run did not look it up in its channel. Look, then record what was found (draft-check when it is still there, mark_sent_as_is or mark_sent_edited when it was sent): {t}',
   'dup_decision': 'Decision number {d} is used for {n} different decisions in decisions.md: add a correction line naming {d} and the new number of the later one',
   'info_shown': 'A for-information item was shown in two reports and is still open: {i} {t}',
+  'a_duplicate': 'a duplicate', 'a_new_session': 'start a new session on it',
+  'tag_dup': '[duplicate] ', 'tag_new_session': '[new session] ',
+  'fu_dup': 'The owner marked item {i} as a duplicate and did not have to say of what. Find its twin yourself: python3 tools/mrun.py duplicates --item {i} lists the open items with the same counterparty or the same words, best first; read each candidate (mrun.py item). Keep the one with the fuller story (the older one when equal). First add a story line on the one kept that states both versions (what each said, with its source and date), then close the other: act --item <the other> --action merge --params \'{{"into": <the one kept>}}\', quoting the owner\'s press on the panel. Then complete this item, naming both. If no candidate is clearly the same promise, keep both, and hand this item to the owner with the two or three closest candidates named in full in its title.',
+  'fu_new_session': 'The owner asked for a new session to start working on item {i}. The program wrote its prompt to {f}. 1. Read the prompt and add anything the item rests on that is missing (links, file paths, threads, drafts); keep the section on what the owner asked. 2. Start the session: create a one-shot scheduled task (create_trigger, loaded with ToolSearch) named after the item, run_once_at a few minutes from now, requires_local_device true, folders [state.json computer_root], initiation human_request, notifications {{"push": true}}, prompt = the whole text of the prompt file. 3. Record on item {i} a story line with the task id and the time it fires, then complete this item. 4. If create_trigger is missing, refused, or waits for the owner\'s approval, hand this item to the owner with the full path of the prompt file and say: open a new session and paste it (the panel also shows it under prompts, with a copy button).',
+  'sp_owner_asked': '## What the owner asked this session to do',
+  'sp_owner_none': 'The owner wrote nothing more. Decide yourself, as well as you can, the most useful next step on this topic, and do it: the step the owner would otherwise have to take next.',
+  'sp_new_rules': 'Work within the hard limits of the owner\'s manual (Marionette MANUAL.md section 7): a reply or message is a draft for the owner to send, nothing is sent, deleted or changed in the business system unless the manual allows it. Use the Marionette skill: record what you did on item {i} (story, act, draft) and end with a short message to the owner in the language the manual names: what you did, and the one step only the owner can take.',
   'a_sent_edited': 'sent after editing', 'a_own_session': 'followed in its own session',
   'tag_sent_edited': '[sent after editing] ', 'tag_own_session': '[own session] ',
   'fu_sent_edited': 'The owner sent this draft after editing it. Find the sent message in the mail tool (sent mail, same thread or recipients, after the draft was made), compare it with the draft text, and record on the draft with act --action learn --params {{"sent_text": "<the full sent text>", "lesson": "<what he changed, as a rule for the next drafts>"}}. Then complete this item.',
@@ -212,6 +222,13 @@ TEXT = {
   'draft_unchecked': 'المسودة {i} تنتظر صاحب النظام ولم يبحث عنها هذا التشغيل في قناتها. ابحث، ثم سجّل ما وُجد (draft-check إن كانت ما زالت موجودة، وmark_sent_as_is أو mark_sent_edited إن أُرسلت): {t}',
   'dup_decision': 'رقم القرار {d} مستعمل لـ {n} قرارات مختلفة في decisions.md: أضف سطر تصحيح يذكر {d} والرقم الجديد للقرار اللاحق',
   'info_shown': 'بند للعلم ظهر في تقريرين وما زال مفتوحًا: {i} {t}',
+  'a_duplicate': 'مكرر', 'a_new_session': 'ابدأ جلسة جديدة تعمل عليه',
+  'tag_dup': '[مكرر] ', 'tag_new_session': '[جلسة جديدة] ',
+  'fu_dup': 'علّم صاحب النظام البند {i} مكررًا، دون أن يذكر مكرر ماذا. ابحث عن البند المكرر بنفسك: python3 tools/mrun.py duplicates --item {i} يسرد البنود المفتوحة مع الطرف نفسه أو بالكلمات نفسها، الأقرب أولًا؛ اقرأ كل مرشح (mrun.py item). أبقِ البند ذا القصة الأكمل (والأقدم عند التساوي). أضف أولًا على البند الباقي سطر قصة يذكر الصيغتين (ما قاله كل منهما، بمصدره وتاريخه)، ثم أغلق الآخر: act --item <الآخر> --action merge --params \'{{"into": <الباقي>}}\'، مقتبسًا ضغطة صاحب النظام في اللوحة. ثم أنجز هذا البند وسمِّ البندين. إن لم يكن أي مرشح الوعد نفسه بوضوح، فأبقِ الاثنين، وسلّم هذا البند لصاحب النظام وفي عنوانه المرشحان أو الثلاثة الأقرب بنصها.',
+  'fu_new_session': 'طلب صاحب النظام جلسة جديدة تبدأ العمل على البند {i}. كتب البرنامج نصها في {f}. 1. اقرأ النص وأضف ما يقوم عليه البند ولم يُذكر (روابط، مسارات ملفات، خيوط بريد، مسودات)، وأبقِ قسم ما طلبه صاحب النظام. 2. ابدأ الجلسة: أنشئ مهمة مجدولة لمرة واحدة (create_trigger، تُحمّل بـ ToolSearch) باسم البند، موعدها بعد دقائق، requires_local_device true، والمجلد computer_root من state.json، وinitiation human_request، والإشعار {{"push": true}}، ونصها نص الملف كاملًا. 3. سجّل على البند {i} سطر قصة برقم المهمة وموعد انطلاقها، ثم أنجز هذا البند. 4. إن غابت create_trigger أو رُفضت أو انتظرت موافقة صاحب النظام، فسلّم هذا البند لصاحب النظام مع المسار الكامل لملف النص وقل: افتح جلسة جديدة والصق النص (واللوحة تعرضه أيضًا تحت النصوص مع زر نسخ).',
+  'sp_owner_asked': '## ما طلبه صاحب النظام من هذه الجلسة',
+  'sp_owner_none': 'لم يكتب صاحب النظام شيئًا آخر. قرر بنفسك، بأفضل ما تستطيع، أنفع خطوة تالية في هذا الموضوع، ونفّذها: الخطوة التي كان صاحب النظام سيضطر إلى أخذها.',
+  'sp_new_rules': 'اعمل داخل الحدود الصارمة في دليل صاحب النظام (MANUAL.md في ماريونيت، القسم 7): الرد أو الرسالة مسودة يرسلها صاحب النظام، ولا يُرسل شيء ولا يُحذف ولا يتغير في نظام الأعمال إلا بما يسمح به الدليل. استعمل مهارة ماريونيت: سجّل ما فعلته على البند {i} (قصة، أو act، أو مسودة)، واختم برسالة قصيرة لصاحب النظام باللغة التي يسميها الدليل: ما فعلته، والخطوة الوحيدة التي لا يأخذها غيره.',
   'a_sent_edited': 'أرسلتُها بعد التعديل', 'a_own_session': 'أتابعه في جلسة مستقلة',
   'tag_sent_edited': '[أُرسلت بعد التعديل] ', 'tag_own_session': '[جلسة مستقلة] ',
   'fu_sent_edited': 'أرسل صاحب النظام هذه المسودة بعد تعديلها. ابحث عن الرسالة المرسلة في أداة البريد (المرسل، الخيط نفسه أو المستلمون أنفسهم، بعد إنشاء المسودة)، وقارنها بنص المسودة، وسجّل على المسودة act --action learn --params {{"sent_text": "<نص المرسل كاملًا>", "lesson": "<ما غيّره، قاعدةً للمسودات القادمة>"}}. ثم أنجز هذا البند.',
@@ -885,11 +902,12 @@ class Run:
         'discarded': 'abandon', 'note': 'add_evidence', 'delegate_full': 'hand_over', 'delegate_ask': 'hand_over',
         'custom': 'hand_over', 'take_back': 'hand_over',
         'sent_edited': 'mark_sent_edited', 'own_session': 'complete',   # 1.9
+        'duplicate': 'add_evidence', 'new_session': 'add_evidence',     # 1.9.3
     }
     # 1.8.2 (the first owner, 2026-11-27): the remark is optional for every action; a later release may make one or two required
     OPTIONAL_REASON = ('done', 'strike', 'seen', 'sent_as_is', 'discarded', 'postpone', 'answer', 'take_back',
                        'not_needed', 'hand_over', 'note', 'delegate_full', 'delegate_ask', 'custom', 'sent_edited',
-                       'own_session')
+                       'own_session', 'duplicate', 'new_session')
     TAGS = ('delegate_full', 'delegate_ask', 'custom')
 
     CHAT_WORDS = ('whatsapp', 'telegram', 'signal', 'slack', 'teams', 'chat', 'واتساب')
@@ -1251,6 +1269,8 @@ class Run:
                 kind = 'answer'
             elif act in ('sent_edited', 'own_session'):   # 1.9: always work for Marionette, words or not
                 kind = act
+            elif act in ('duplicate', 'new_session'):   # 1.9.3: the press alone is the instruction
+                kind = 'dup' if act == 'duplicate' else act
             elif act in self.FOLLOW_REMARK and typed:
                 kind = 'remark'
             else:
@@ -1278,6 +1298,11 @@ class Run:
             elif kind == 'own_session':
                 prompt_file = self.write_session_prompt(tid)['file']
                 text = self.t('fu_own_session', f=prompt_file) + (' ' + typed if typed else '')
+            elif kind == 'dup':
+                text = self.t('fu_dup', i=tid) + (' ' + typed if typed else '')
+            elif kind == 'new_session':
+                prompt_file = self.write_session_prompt(tid, ask=typed or None, new_session=True)['file']
+                text = self.t('fu_new_session', i=tid, f=prompt_file)
             else:
                 text = self.t('fu_remark', a=self.t('a_' + act), r=typed)
             det = {'text': text, 'follows': tid, 'follow_kind': kind, 'panel_action': act}
@@ -1313,8 +1338,10 @@ class Run:
             out.append({'draft': r['id'], 'at': d.get('lesson_at'), 'to': d.get('recipients'), 'lesson': d['lesson']})
         return out
 
-    def session_prompt(self, tid):
-        """The text that carries one item into its own session: everything Marionette recorded on it."""
+    def session_prompt(self, tid, ask=None, new_session=False):
+        """The text that carries one item into its own session: everything Marionette recorded on it. 1.9.3: for a
+        session the owner asked Marionette to start, what he asked (or, when he wrote nothing, that the session decides
+        the next step itself) and the rules it works by."""
         tid = self.resolve_item(tid)
         t = self.door.thing(tid)
         f = self.one('SELECT * FROM followup WHERE thing_id=?', (tid,))
@@ -1366,15 +1393,53 @@ class Run:
             if rel:
                 L += ['', self.t('sp_related')] + [f"- {x['title']}" for x in rel]
         L += ['', self.t('sp_ask'), f"- {self.last_event(tid)}"]
+        if new_session:
+            L += ['', self.t('sp_owner_asked'), ask if ask else self.t('sp_owner_none'), '', self.t('sp_new_rules', i=tid)]
         return '\n'.join(L) + '\n'
 
-    def write_session_prompt(self, tid):
+    # 1.9.3 (the first owner, 27 December 2026: "There should be an option to say that this is a duplicate, and I don't
+    # need to say what it is duplicated with. Marionette should find out the duplicate and merge them together.")
+    DUP_STOP = {'with', 'from', 'that', 'this', 'have', 'will', 'your', 'about', 'after', 'before', 'they', 'their',
+                'وعدت', 'وعدتَ', 'التي', 'الذي', 'على', 'إلى', 'بعد', 'قبل', 'هذا', 'هذه', 'ذلك', 'عن', 'في', 'من'}
+
+    def dup_words(self, text):
+        return {w for w in self.norm_q(text).split() if len(w) >= 4 and w not in self.DUP_STOP}
+
+    def duplicates(self, tid, limit=8):
+        """The open items most likely to carry the same promise as item tid: the same counterparty, and the most words
+        in common in the title and details. Best first. The run reads each before it merges."""
+        tid = self.resolve_item(tid)
+        me_mar = (self.me, self.marionette_party())
+        base = self.one('SELECT t.title, f.details, f.holder_id FROM thing t JOIN followup f ON f.thing_id=t.id '
+                        'WHERE t.id=?', (tid,))
+        if not base:
+            raise mdb.Refused(f'no item {tid}')
+        mine = {p for _, p in self.parties(tid)} | {base['holder_id']}
+        mine -= set(me_mar)
+        words = self.dup_words(base['title'] + ' ' + (base['details'] or ''))
+        out = []
+        for r in self.q("SELECT t.id, t.title, t.type, f.details, f.holder_id, f.status FROM thing t JOIN followup f "
+                        "ON f.thing_id=t.id WHERE f.status IN ('open','new','deferred') AND t.id<>? AND t.type IN "
+                        "('commitment','reply_needed','decision_needed','for_info')", (tid,)):
+            theirs = ({p for _, p in self.parties(r['id'])} | {r['holder_id']}) - set(me_mar)
+            same_party = bool(mine & theirs)
+            common = words & self.dup_words(r['title'] + ' ' + (r['details'] or ''))
+            score = (5 if same_party else 0) + len(common)
+            if score >= 3 and (same_party or len(common) >= 3):
+                out.append({'id': r['id'], 'title': r['title'], 'type': r['type'], 'status': r['status'],
+                            'same_counterparty': same_party, 'words_in_common': sorted(common)[:12], 'score': score})
+        out.sort(key=lambda x: (-x['score'], x['id']))
+        return {'item': tid, 'title': base['title'], 'candidates': out[:limit],
+                'rule': 'read each candidate (mrun.py item) before merging; keep the fuller story; story line with both '
+                        'versions first, then act merge on the other one'}
+
+    def write_session_prompt(self, tid, ask=None, new_session=False):
         tid = self.resolve_item(tid)
         out = os.path.join(followup_of(self.door.path), 'outputs')
         os.makedirs(out, exist_ok=True)
         path = os.path.join(out, f"{self.now()[:16].replace('-', '').replace(':', '').replace(' ', '_')}_session_{tid}.md")
         with open(path, 'w', encoding='utf-8') as fh:
-            fh.write(self.session_prompt(tid))
+            fh.write(self.session_prompt(tid, ask=ask, new_session=new_session))
         return {'id': tid, 'file': os.path.relpath(path, followup_of(self.door.path))}
 
     def recent_session_prompts(self, days=7):
@@ -2049,6 +2114,7 @@ def main(argv=None):
         s.add_argument(k)
     s = sub.add_parser('lessons'); s.add_argument('--limit', default=30)
     s = sub.add_parser('session-prompt'); s.add_argument('--run'); s.add_argument('--item', required=True)
+    s = sub.add_parser('duplicates'); s.add_argument('--item', required=True)
     s = sub.add_parser('apply-panel')
     for k in ('--run', '--file', '--out'):
         s.add_argument(k, required=True)
@@ -2093,6 +2159,7 @@ def main(argv=None):
                                  a.not_in_channels, a.new_facts),
             'lessons': lambda: R.lessons(a.limit),
             'session-prompt': lambda: R.write_session_prompt(a.item),
+            'duplicates': lambda: R.duplicates(a.item),
             'story': lambda: R.story(run, a.item, a.source, a.quote, a.position),
             'act': lambda: R.act(run, a.item, a.action, J(a.params), a.source, a.quote, a.actor),
             'draft': lambda: R.draft(run, a.item, a.channel, a.kind, J(a.recipients),

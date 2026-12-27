@@ -8,7 +8,7 @@ turns every request and commitment into a tracked item, prepares reply drafts fo
 to review, and reminds you of what is late. Everything it remembers lives on your own computer, in one
 database file (SQLite) with a few plain files beside it.
 
-Version 1.9.2, 2026-12-26. What changed and why: `CHANGELOG.md`.
+Version 1.9.3, 2026-12-28. What changed and why: `CHANGELOG.md`.
 
 ## What you get
 
@@ -222,6 +222,8 @@ Run each from the repository root:
   a source left a week without a verdict is a violation, a time written as done is never later than the clock,
   run-end gives the clock, the panel page names its release, the upgrade names its after-steps, and the skill's
   session rule).
+- `python3 tests/test_release_1_9_3.py`: what 1.9.3 changed (the panel's "Duplicate" and "Start a new session on it"
+  buttons, `mrun.py duplicates`, the merge the owner asked for) and the upgrade of a real 1.9.2 installation.
 - `python3 tests/test_release_1_9_2.py`: what 1.9.2 changed (the panel's data always fits its page, no end of a
   scheduled run without its check, due jobs left, paused jobs, duplicates, the wording of days, the release named in
   this file) and the upgrade of a real 1.9.1 installation with its undo.

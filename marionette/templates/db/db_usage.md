@@ -1,6 +1,6 @@
 # The Marionette database: how runs, jobs and sessions read and write it
 
-Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9.2. This file is the home of every rule on HOW to read
+Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9.3. This file is the home of every rule on HOW to read
 and write the database. What to do and when stays in MANUAL.md, channels.md and jobs/. When this file exists in
 tools/, the memory is the database: the marionette skill sends every read and every write here.
 
@@ -285,3 +285,20 @@ because a rule asked the run to read them and nothing made it. Now the program d
   the owner (waiting on others, postponed, for information, delegated), then leaves out the farthest of them if it must.
   It prints what it did in "shortened" and "omitted", and the page says so in the same section. What waits for the
   owner is never left out. Write the file it made as it is: never cut the data by hand or send only some sections.
+
+## Duplicates the owner marks, and sessions he asks Marionette to start (1.9.3)
+- "Duplicate" on the panel needs no text. apply-panel opens an item for Marionette tagged "[duplicate]". In the same run:
+  python3 tools/mrun.py duplicates --item I lists the open items with the same counterparty or the most words in common,
+  best first; read each candidate (mrun.py item). Keep the one with the fuller story (the older when equal); first a
+  story line on it with both versions (what each said, its source and date), then act --item <the other> --action merge
+  --params '{"into": <the one kept>}' quoting the owner's press. Complete the "[duplicate]" item naming both. If no
+  candidate is clearly the same promise, keep both and hand the "[duplicate]" item to the owner with the closest ones
+  in its title. The door lets Claude merge items from different sources only while such an item is open.
+- "Start a new session on it": the remark is optional. The program writes the prompt to outputs/<time>_session_<item>.md
+  with what the owner asked, or, when he wrote nothing, that the session decides the most useful next step itself, and
+  the rules it works by. apply-panel opens an item for Marionette tagged "[new session]". In the same run: check the
+  prompt and add what is missing; create a one-shot scheduled task (create_trigger: run_once_at a few minutes ahead,
+  requires_local_device true, folders [state.json computer_root], initiation human_request, notifications push) whose
+  prompt is the whole file; record the task id on the item, then complete the "[new session]" item. If create_trigger is
+  missing, refused or waits for the owner's approval, hand it to the owner with the prompt's full path; the panel shows
+  the prompt with a copy button. The item itself stays open until the new session records its result.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Marionette by Hesham Elmahdy (github.com/heshamfm): the database door, version 1.9.2.
+"""Marionette by Hesham Elmahdy (github.com/heshamfm): the database door, version 1.9.3.
 
 This program is the only door for writing to the Marionette database.
 - Judgment (which action is needed, and why) belongs to the user or to Claude.
@@ -46,7 +46,7 @@ NO_VERDICT = 'none'
 ACTIVE = ('open', 'deferred', 'new', 'scheduled', 'shown', 'ready', 'reported', 'in_progress')
 WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 SESSIONS_CHANNEL = 'Claude sessions'
-VERSION = '1.9.2'   # the Marionette release these programs belong to (meta "marionette_version")
+VERSION = '1.9.3'   # the Marionette release these programs belong to (meta "marionette_version")
 # the follow-up items proper; every one that is alive carries a due date or a next check (1.7)
 ITEM_TYPES = ('commitment', 'reply_needed', 'decision_needed', 'for_info')
 ALIVE_ITEM = ('open', 'deferred', 'new')
@@ -619,8 +619,13 @@ class Door:
         if self.ctx['actor'] == 'claude':
             shared = self.one('SELECT 1 FROM evidence a JOIN evidence b ON a.source_id=b.source_id '
                               'WHERE a.thing_id=? AND b.thing_id=?', (tid, into['id']))
-            if not shared:
-                raise Refused('Claude merges two things only when they come from the same source')
+            # 1.9.3: or when the owner pressed "duplicate" on the panel on one of the two (the follow-up item the
+            # program opened for that press names it); the owner need not say of what
+            marked = self.one("SELECT 1 FROM followup WHERE json_extract(details,'$.follow_kind')='dup' AND status IN ('open','deferred') "
+                              "AND json_extract(details,'$.follows') IN (?,?)", (tid, into['id']))
+            if not shared and not marked:
+                raise Refused('Claude merges two things only when they come from the same source, or when the owner '
+                              'marked one of them as a duplicate on the panel')
         self.set('followup', tid, 'close_reason', 'merged')
         self.add_link(tid, into['id'], 'merged_into')
 
