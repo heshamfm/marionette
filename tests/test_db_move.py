@@ -191,6 +191,11 @@ try:
     check('a skip that rests on time is refused', rc == 2 and 'time, length or consumption' in str(out), (out, err))
     run([os.path.join(F, 'tools', 'mrun.py'), 'skip', '--run', R, '--channel', 'calendar', '--code', 'tool_absent',
          '--text', 'The calendar tool was not loaded.'], cwd=F)
+    # a job may be due, depending on the time of day this test runs at
+    rc, out, err = run([os.path.join(F, 'tools', 'mdb.py'), '--db', os.path.join(F, 'db', 'marionette.db'), 'due-jobs'], cwd=F)
+    for _j in out if isinstance(out, list) else []:
+        run([os.path.join(F, 'tools', 'mrun.py'), 'job-skip', '--run', R, '--job', _j['title'], '--period', _j['period'],
+             '--code', 'tool_absent', '--text', 'The tool this job needs was not loaded.'], cwd=F)
     # 1.8.2: a draft that waits for the owner is looked up by the run before the check passes
     _c = sqlite3.connect(os.path.join(F, 'db', 'marionette.db'))
     for (_d,) in _c.execute("SELECT t.id FROM thing t JOIN followup f ON f.thing_id=t.id WHERE t.type='draft' "

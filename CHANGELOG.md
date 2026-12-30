@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.9.4 (2026-12-30)
+
+### Why this release exists
+
+Four things the auditor of the first installation found on 30 December 2026, approved by its owner the same day:
+
+- A scheduled run stopped a few minutes after it started, on 11 and on 26 December. The next run closed it as stale and
+  told the owner nothing: he had no report for that time and did not know why.
+- Seven spam messages left the moderation queue of a group before a run could mark them. "spam" would say they were marked,
+  `unreadable` refuses a source that already has a verdict, so they stood first in every end-of-run check, for good.
+- The instructions named the panel's database tool "ArtifactData", and cloud sessions name it otherwise. On 27 December a
+  run took it for absent, and 24 batches the owner had sent from the panel waited until the evening.
+- "Start a new session on it" always told the run to create a scheduled task, after the owner had decided that such
+  sessions are opened in his browser.
+
+### What changed
+
+- `run-start` names interrupted scheduled runs, and the end-of-run check of the next scheduled run prints them right under
+  its first line, so the owner reads it first: when the run started, its last write, what it had recorded.
+- A verdict code `spam_gone`, accepted only for a source that was `spam_unmarked`, and only with the place and where it was
+  looked for. The end-of-run check names it once.
+- db_usage.md, the skill and the prompt of the periodic run name the artifact database tools by both names, and no tool is
+  written as absent before it was searched for by name.
+- state.json `"new_session": "browser"`: the item opened for Marionette tells the run to open the session in the owner's
+  browser, and the prompt needs no file on the computer. Without the setting nothing changes.
+- A test of the move to the database failed when it ran after 07:30 in its time zone, because a job was then due. It now
+  records why the job was not run, as a real run would.
+
+### Upgrading
+
+`upgrade.py --check`, then `--apply`: mdb.py, mrun.py, upgrade.py and db_usage.md are replaced. No type, no permission line
+and no data step is added. After it: publish the panel page of 1.9.4, save the skill of 1.9.4, and add the tool names to
+the prompt of the periodic scheduled task. The rules proposed are in `templates/db/upgrades/1.9.4.md`.
+
 ## 1.9.3 (2026-12-28)
 
 ### Why this release exists

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.9.3.
+"""Marionette by Hesham Elmahdy (github.com/heshamfm): the run-time layer, version 1.9.4.
 
 What the scheduled runs and the sessions use in an installation that keeps its memory in the database,
 instead of editing the files (index.tsv, items/, drafts.tsv, questions.md, reminders/, data/disposition.tsv,
@@ -68,6 +68,9 @@ Usage (DB defaults to $MARIONETTE_DB, else ../db/marionette.db beside this progr
  1.9.3
   mrun.py duplicates --item I                                the open items most likely to be the same promise as I,
                                                              best first (after the owner pressed "duplicate")
+ 1.9.4
+  mrun.py verdict ... --reason "spam_gone:<kind>:<place>:<where it was looked for>"
+                                                             spam that left its place before it could be marked
  WHO is "me", a party number, or an email address of a recorded party.
 """
 import argparse
@@ -139,7 +142,8 @@ TEXT = {
   'a_take_back': 'taken back', 'a_not_needed': 'ended another way', 'a_hand_over': 'handed over',
   'a_note': 'note', 'a_delegate_full': 'Marionette decides and does it',
   'a_delegate_ask': 'Marionette prepares it and comes back', 'a_custom': 'custom instructions',
-  'unmarked': 'Spam the rules cover that could not be marked ({n}): try marking it again now, and name it first in the message with why it failed:',
+  'unmarked': 'Spam the rules cover that could not be marked ({n}): try marking it again now, and name it first in the message with why it failed. If it is no longer in the place it was held, close it with the code spam_gone:',
+  'interrupted': 'The scheduled run of {s} stopped before it finished; its last write was at {l}. Sources recorded: {n}; channels read to the end: {c}. It ran no end-of-run check and sent no report. This run covers what it left: say so first in the message.',
   'tag_answer': '[your answer] ', 'tag_remark': '[your remark] ',
   'fu_answer': 'The owner answered this question on the panel. Answer: {a}. Words typed with it: {r}. Read the answer as the full text of the option it names, and do every action that option and the typed words ask for. Record what was done with its proof (draft, event, file, item). If it was a decision that asks for nothing, complete this item saying so.',
   'fu_remark': 'The owner pressed "{a}" on the panel and typed: {r}. Do what these words ask, and record what was done with its proof. If they ask for nothing, complete this item saying so.',
@@ -152,6 +156,8 @@ TEXT = {
   'tag_dup': '[duplicate] ', 'tag_new_session': '[new session] ',
   'fu_dup': 'The owner marked item {i} as a duplicate and did not have to say of what. Find its twin yourself: python3 tools/mrun.py duplicates --item {i} lists the open items with the same counterparty or the same words, best first; read each candidate (mrun.py item). Keep the one with the fuller story (the older one when equal). First add a story line on the one kept that states both versions (what each said, with its source and date), then close the other: act --item <the other> --action merge --params \'{{"into": <the one kept>}}\', quoting the owner\'s press on the panel. Then complete this item, naming both. If no candidate is clearly the same promise, keep both, and hand this item to the owner with the two or three closest candidates named in full in its title.',
   'fu_new_session': 'The owner asked for a new session to start working on item {i}. The program wrote its prompt to {f}. 1. Read the prompt and add anything the item rests on that is missing (links, file paths, threads, drafts); keep the section on what the owner asked. 2. Start the session: create a one-shot scheduled task (create_trigger, loaded with ToolSearch) named after the item, run_once_at a few minutes from now, requires_local_device true, folders [state.json computer_root], initiation human_request, notifications {{"push": true}}, prompt = the whole text of the prompt file. 3. Record on item {i} a story line with the task id and the time it fires, then complete this item. 4. If create_trigger is missing, refused, or waits for the owner\'s approval, hand this item to the owner with the full path of the prompt file and say: open a new session and paste it (the panel also shows it under prompts, with a copy button).',
+  'fu_new_session_browser': 'The owner asked for a new session to start working on item {i}. The program wrote its prompt to {f}. 1. Read the prompt and put into it every fact, link and thread the item rests on that is missing: the session cannot read files on the computer. Keep the section on what the owner asked. 2. Open the session yourself in the owner\'s own browser at https://claude.ai/new and send the whole prompt as its first message. 3. Its result is a mail draft with the subject the prompt names: look for that draft, record it on item {i}, and give the owner the session link and the draft link, then complete this item. The page of the session is not read. 4. If the browser cannot be used, start it as a one-shot scheduled task instead (create_trigger, loaded with ToolSearch; run_once_at a few minutes from now, prompt = the whole text of the prompt file). If that is missing or refused too, hand this item to the owner with the full path of the prompt file.',
+  'sp_browser_rules': 'You cannot read files on the owner\'s computer in this session: everything you need is written above, and a file path above is only a name. Hard limits: never send, forward or reply to any message; never delete anything; never change anything in the business system. Write your result as a mail draft with exactly this subject: "Marionette {i}: result". A reply to someone else is a separate draft in its own thread, addressed to that person. End with a short message to the owner: what you did, and the one step only the owner can take.',
   'sp_owner_asked': '## What the owner asked this session to do',
   'sp_owner_none': 'The owner wrote nothing more. Decide yourself, as well as you can, the most useful next step on this topic, and do it: the step the owner would otherwise have to take next.',
   'sp_new_rules': 'Work within the hard limits of the owner\'s manual (Marionette MANUAL.md section 7): a reply or message is a draft for the owner to send, nothing is sent, deleted or changed in the business system unless the manual allows it. Use the Marionette skill: record what you did on item {i} (story, act, draft) and end with a short message to the owner in the language the manual names: what you did, and the one step only the owner can take.',
@@ -213,7 +219,8 @@ TEXT = {
   'a_discarded': 'تخلّصتُ منها', 'a_postpone': 'أجِّل', 'a_answer': 'موافق على المقترح', 'a_take_back': 'أسترجعه لنفسي',
   'a_not_needed': 'انتهى من طريق آخر', 'a_hand_over': 'سلِّمه لشخص', 'a_note': 'ملاحظة',
   'a_delegate_full': 'ماريونيت يقرر وينفّذ', 'a_delegate_ask': 'ماريونيت يحضّره ويرجع إليّ', 'a_custom': 'تعليمات خاصة',
-  'unmarked': 'مزعج لم أستطع تعليمه ({n}): أعد محاولة التعليم الآن، واذكره أول الرسالة مع سبب التعذر:',
+  'unmarked': 'مزعج لم أستطع تعليمه ({n}): أعد محاولة التعليم الآن، واذكره أول الرسالة مع سبب التعذر. وما لم يعد في المكان الذي كان محتجزًا فيه يُغلق بالرمز spam_gone:',
+  'interrupted': 'انقطع التشغيل المجدول الذي بدأ {s} قبل أن يكتمل، وآخر ما كتبه كان {l}. عدد المصادر التي سجّلها: {n}، وعدد القنوات التي أتم قراءتها: {c}. لم يُجرِ فحص نهاية التشغيل ولم يرسل تقريرًا. هذا التشغيل يغطي ما تركه: اذكر ذلك أول الرسالة.',
   'tag_answer': '[إجابتك] ', 'tag_remark': '[ملاحظتك] ',
   'fu_answer': 'أجاب صاحب النظام عن هذا السؤال في اللوحة. الإجابة: {a}. ما كتبه معها: {r}. اقرأ الإجابة بنص الخيار الذي تسميه كاملًا، ونفّذ كل عمل يطلبه ذلك الخيار وما كتبه. سجّل ما نُفذ مع دليله (مسودة، موعد، ملف، بند). وإن كانت قرارًا لا يطلب شيئًا فأنجز هذا البند وقل ذلك.',
   'fu_remark': 'ضغط صاحب النظام «{a}» في اللوحة وكتب: {r}. نفّذ ما تطلبه هذه الكلمات، وسجّل ما نُفذ مع دليله. وإن كانت لا تطلب شيئًا فأنجز هذا البند وقل ذلك.',
@@ -226,6 +233,8 @@ TEXT = {
   'tag_dup': '[مكرر] ', 'tag_new_session': '[جلسة جديدة] ',
   'fu_dup': 'علّم صاحب النظام البند {i} مكررًا، دون أن يذكر مكرر ماذا. ابحث عن البند المكرر بنفسك: python3 tools/mrun.py duplicates --item {i} يسرد البنود المفتوحة مع الطرف نفسه أو بالكلمات نفسها، الأقرب أولًا؛ اقرأ كل مرشح (mrun.py item). أبقِ البند ذا القصة الأكمل (والأقدم عند التساوي). أضف أولًا على البند الباقي سطر قصة يذكر الصيغتين (ما قاله كل منهما، بمصدره وتاريخه)، ثم أغلق الآخر: act --item <الآخر> --action merge --params \'{{"into": <الباقي>}}\'، مقتبسًا ضغطة صاحب النظام في اللوحة. ثم أنجز هذا البند وسمِّ البندين. إن لم يكن أي مرشح الوعد نفسه بوضوح، فأبقِ الاثنين، وسلّم هذا البند لصاحب النظام وفي عنوانه المرشحان أو الثلاثة الأقرب بنصها.',
   'fu_new_session': 'طلب صاحب النظام جلسة جديدة تبدأ العمل على البند {i}. كتب البرنامج نصها في {f}. 1. اقرأ النص وأضف ما يقوم عليه البند ولم يُذكر (روابط، مسارات ملفات، خيوط بريد، مسودات)، وأبقِ قسم ما طلبه صاحب النظام. 2. ابدأ الجلسة: أنشئ مهمة مجدولة لمرة واحدة (create_trigger، تُحمّل بـ ToolSearch) باسم البند، موعدها بعد دقائق، requires_local_device true، والمجلد computer_root من state.json، وinitiation human_request، والإشعار {{"push": true}}، ونصها نص الملف كاملًا. 3. سجّل على البند {i} سطر قصة برقم المهمة وموعد انطلاقها، ثم أنجز هذا البند. 4. إن غابت create_trigger أو رُفضت أو انتظرت موافقة صاحب النظام، فسلّم هذا البند لصاحب النظام مع المسار الكامل لملف النص وقل: افتح جلسة جديدة والصق النص (واللوحة تعرضه أيضًا تحت النصوص مع زر نسخ).',
+  'fu_new_session_browser': 'طلب صاحب النظام جلسة جديدة تبدأ العمل على البند {i}. كتب البرنامج نصها في {f}. 1. اقرأ النص وضع فيه كل حقيقة ورابط وخيط بريد يقوم عليه البند ولم يُذكر، لأن الجلسة لا تقرأ ملفات الجهاز. وأبقِ قسم ما طلبه صاحب النظام. 2. افتح الجلسة بنفسك في متصفح صاحب النظام على https://claude.ai/new، وأرسل النص كاملًا في رسالتها الأولى. 3. نتيجتها مسودة بريد بالعنوان الذي يسميه النص: ابحث عنها، وسجّلها على البند {i}، وأعطِ صاحب النظام رابط الجلسة ورابط المسودة، ثم أنجز هذا البند. لا تُقرأ صفحة الجلسة. 4. إن تعذر المتصفح، فابدأها مهمة مجدولة لمرة واحدة (create_trigger، تُحمّل بـ ToolSearch، وموعدها بعد دقائق، ونصها نص الملف كاملًا). وإن غابت هذه أو رُفضت، فسلّم هذا البند لصاحب النظام مع المسار الكامل لملف النص.',
+  'sp_browser_rules': 'لا تستطيع قراءة ملفات جهاز صاحب النظام في هذه الجلسة: كل ما تحتاجه مكتوب أعلاه، ومسار الملف أعلاه اسم فقط. الحدود الصارمة: لا ترسل رسالة ولا تحوّلها ولا ترد عليها، ولا تحذف شيئًا، ولا تغيّر شيئًا في نظام الأعمال. اكتب نتيجتك مسودة بريد بهذا العنوان نفسه: «Marionette {i}: result». الرد على شخص آخر مسودة منفصلة في خيطها، موجهة إليه. اختم برسالة قصيرة لصاحب النظام: ما فعلته، والخطوة الوحيدة التي لا يأخذها غيره.',
   'sp_owner_asked': '## ما طلبه صاحب النظام من هذه الجلسة',
   'sp_owner_none': 'لم يكتب صاحب النظام شيئًا آخر. قرر بنفسك، بأفضل ما تستطيع، أنفع خطوة تالية في هذا الموضوع، ونفّذها: الخطوة التي كان صاحب النظام سيضطر إلى أخذها.',
   'sp_new_rules': 'اعمل داخل الحدود الصارمة في دليل صاحب النظام (MANUAL.md في ماريونيت، القسم 7): الرد أو الرسالة مسودة يرسلها صاحب النظام، ولا يُرسل شيء ولا يُحذف ولا يتغير في نظام الأعمال إلا بما يسمح به الدليل. استعمل مهارة ماريونيت: سجّل ما فعلته على البند {i} (قصة، أو act، أو مسودة)، واختم برسالة قصيرة لصاحب النظام باللغة التي يسميها الدليل: ما فعلته، والخطوة الوحيدة التي لا يأخذها غيره.',
@@ -850,6 +859,9 @@ class Run:
                         "s.run_id=? AND s.read_fail_reason LIKE 'UNREADABLE%'", (run,)):
             notes.append(self.t('unreadable_told', t=x['title'][:80], r=x['read_fail_reason'][len(UNREADABLE):160]))
         print(self.t('gate_head', s=start, r=read, n=len(enabled)))
+        if r['trigger_kind'] == 'schedule':
+            for line in self.interrupted_runs(run):   # 1.9.4: the gate's output opens the message, so the owner reads it
+                print(line)
         unmarked = self.q("SELECT t.id, t.title, s.verdict_reason FROM source s JOIN thing t ON t.id=s.thing_id "
                           "WHERE s.verdict='ignored' AND s.verdict_reason LIKE 'spam_unmarked:%' ORDER BY t.id")
         if unmarked:
@@ -1302,7 +1314,7 @@ class Run:
                 text = self.t('fu_dup', i=tid) + (' ' + typed if typed else '')
             elif kind == 'new_session':
                 prompt_file = self.write_session_prompt(tid, ask=typed or None, new_session=True)['file']
-                text = self.t('fu_new_session', i=tid, f=prompt_file)
+                text = self.t('fu_new_session_browser' if self.browser_sessions() else 'fu_new_session', i=tid, f=prompt_file)
             else:
                 text = self.t('fu_remark', a=self.t('a_' + act), r=typed)
             det = {'text': text, 'follows': tid, 'follow_kind': kind, 'panel_action': act}
@@ -1337,6 +1349,13 @@ class Run:
             d = json.loads(r['details'])
             out.append({'draft': r['id'], 'at': d.get('lesson_at'), 'to': d.get('recipients'), 'lesson': d['lesson']})
         return out
+
+    def browser_sessions(self):
+        """1.9.4: how a session the owner asks for is started: state.json "new_session": "browser" opens it in the owner's
+        browser with a prompt that needs no file on the computer; anything else starts a one-shot scheduled task (1.9.3).
+        The first owner decided on 28 December 2026 that his are opened in his browser, and the program still told the
+        run to create a scheduled task."""
+        return read_state(self.door.path).get('new_session') == 'browser'
 
     def session_prompt(self, tid, ask=None, new_session=False):
         """The text that carries one item into its own session: everything Marionette recorded on it. 1.9.3: for a
@@ -1394,7 +1413,8 @@ class Run:
                 L += ['', self.t('sp_related')] + [f"- {x['title']}" for x in rel]
         L += ['', self.t('sp_ask'), f"- {self.last_event(tid)}"]
         if new_session:
-            L += ['', self.t('sp_owner_asked'), ask if ask else self.t('sp_owner_none'), '', self.t('sp_new_rules', i=tid)]
+            L += ['', self.t('sp_owner_asked'), ask if ask else self.t('sp_owner_none'), '',
+                  self.t('sp_browser_rules' if self.browser_sessions() else 'sp_new_rules', i=tid)]
         return '\n'.join(L) + '\n'
 
     # 1.9.3 (the first owner, 27 December 2026: "There should be an option to say that this is a duplicate, and I don't
@@ -1543,11 +1563,34 @@ class Run:
                                                                'trigger_kind': kind})
         out = {'run': res['id'], 'started': self.now()[:16]}
         if kind == 'schedule':
+            cut = self.interrupted_runs(res['id'])
+            if cut:
+                out['interrupted_runs'] = cut
+                out['interrupted_rule'] = 'a scheduled run stopped before it finished: say so first in the message (1.9.4)'
             miss = self.missed_slots()
             if miss:
                 out['missed_slots'] = miss
                 out['missed_rule'] = ('scheduled runs of the last 48 hours that did not happen or started late: say '
                                       'so first in the message and record an issue unless one is open (1.8)')
+        return out
+
+    def interrupted_runs(self, run):
+        """1.9.4: scheduled runs that stopped half way (closed later by run-start as stale) since the last scheduled run
+        that finished before this one. On 11 and 26 December 2026 a run stopped after a few minutes, and the next one
+        told the owner nothing: only its log said so."""
+        me = self.one('SELECT started FROM run WHERE thing_id=?', (run,))
+        done = self.one("SELECT max(thing_id) FROM run WHERE trigger_kind='schedule' AND thing_id<? AND status IN "
+                        "('complete','complete_with_gaps')", (run,))[0] or 0
+        out = []
+        for r in self.q("SELECT thing_id id, started, ended FROM run WHERE trigger_kind='schedule' AND status='failed' AND "
+                        "thing_id>? AND thing_id<? AND ended<=? AND json_extract(summary,'$.closed_as_stale_by') IS NOT "
+                        "NULL ORDER BY thing_id", (done, run, me['started'])):
+            last = self.one("SELECT max(at) FROM audit WHERE run_id=?", (r['id'],))[0] or r['started']
+            n = self.one("SELECT count(DISTINCT a.thing_id) FROM audit a JOIN source s ON s.thing_id=a.thing_id WHERE "
+                         "a.run_id=? AND a.action='record'", (r['id'],))[0]
+            c = self.one("SELECT count(DISTINCT thing_id) FROM audit WHERE run_id=? AND field='channel.watermark'",
+                         (r['id'],))[0]
+            out.append(self.t('interrupted', s=r['started'][:16], l=last[:16], n=n, c=c))
         return out
 
     def missed_slots(self, hours=48):
@@ -1765,6 +1808,16 @@ class Run:
         if reason:
             p['reason'] = reason
         cur = self.door.status_of(int(source))
+        # 1.9.4: spam held somewhere that left its place before it could be marked. Seven such messages stood in every
+        # end-of-run check of the first installation, because "spam" would say they were marked, and nothing else fitted.
+        if verdict == 'ignored' and str(reason or '').split(':', 1)[0].strip() == 'spam_gone':
+            old = self.one('SELECT verdict_reason FROM source WHERE thing_id=?', (int(source),))[0] or ''
+            if not old.startswith('spam_unmarked:'):
+                raise mdb.Refused('spam_gone closes only a source whose verdict is spam_unmarked: it says the message left '
+                                  'its place before it could be marked')
+            if len([x for x in str(reason).split(':', 3) if x.strip()]) < 4:
+                raise mdb.Refused('spam_gone needs its kind, its place and where it was looked for now: '
+                                  'spam_gone:<kind>:<place>:<where it was looked for, and when>')
         action = 'verdict' if cur == mdb.NO_VERDICT else 'correct_verdict'
         return self.do(action, 'claude', int(source), params=p, run=run,
                        evidence=None if action == 'verdict' else {'source': int(source), 'quote': reason or verdict})

@@ -280,7 +280,7 @@ Periodic (name "Marionette periodic"):
 ```text
 LANGUAGE: every message you write to {OWNER} (address as {ADDRESS}) is in {LANG}, one-line failure messages included.
 You are the Marionette periodic run. Nobody is watching: never stop to ask; record uncertain points as questions in Marionette.
-1. Load tools by exact name: ToolSearch "select:mcp__remote-devices__device_bash,{TOOLS}". Load any other tool by exact name only when a channel in channels.md needs it. If state.json names a panel, also load ArtifactData, mcp__remote-devices__device_stage_files and mcp__remote-devices__device_commit_files.
+1. Load tools by exact name: ToolSearch "select:mcp__remote-devices__device_bash,{TOOLS}". Load any other tool by exact name only when a channel in channels.md needs it. If state.json names a panel, also load the artifact database tools (ArtifactData, or mcp__claude-artifacts__db_query, mcp__claude-artifacts__db_get, mcp__claude-artifacts__db_write and mcp__claude-artifacts__db_write_files), mcp__remote-devices__device_stage_files and mcp__remote-devices__device_commit_files.
 2. If device_bash answers that no folder is connected, request {P} once with device_request_folder_access (load it by exact name) and continue if it is granted.
 3. Use the marionette skill (Skill tool) in mode: periodic run, folder {F}. If the skill is not available, read {F}/MANUAL.md in full and follow section 4 with sections 2, 3, 7 and 8.
 4. If the folder still cannot be reached, send one line saying Marionette could not reach the computer, and stop.

@@ -1,6 +1,6 @@
 # The Marionette database: how runs, jobs and sessions read and write it
 
-Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9.3. This file is the home of every rule on HOW to read
+Marionette by Hesham Elmahdy (github.com/heshamfm), version 1.9.4. This file is the home of every rule on HOW to read
 and write the database. What to do and when stays in MANUAL.md, channels.md and jobs/. When this file exists in
 tools/, the memory is the database: the marionette skill sends every read and every write here.
 
@@ -96,18 +96,23 @@ Each guard is in the program, so a run cannot skip it:
   every message after the item's last event; a message from the owner that answers or does the step is recorded,
   quoted, and the item is closed or handed over.
 - A source whose verdict is ignored with the code spam_unmarked (spam the owner's rules cover, that could not be
-  marked) is listed by the end-of-run check in its own section, from every run, until a run marks it.
+  marked) is listed by the end-of-run check in its own section, from every run, until a run marks it. When it is no longer
+  in the place where it was held (a moderation queue empties itself), nothing is left to mark (1.9.4): verdict --run R
+  --source S --verdict ignored --reason "spam_gone:<kind>:<place>:<where it was looked for, and when>". It is named once,
+  in that run's check, and never again. Only a source that was spam_unmarked takes this code.
 
 ## The panel (1.8)
 One private Artifact page where the owner reads the report and acts on items: templates/panel/panel.html in the skill,
 published once with the db capability and updated in place; its link is state.json "panel": {"url": "..."}.
 Its own database holds report/current (what the page shows, written by Marionette) and batches/<id> (what the owner
-submitted, status "pending" until applied). It needs the ArtifactData tool, and the device file tools to move the
-files between the computer and the session.
+submitted, status "pending" until applied). It needs the artifact database tools (ArtifactData; in a cloud session they are named mcp__claude-artifacts__db_query, db_get, db_write and db_write_files),
+and the device file tools to move the files between the computer and the session. Load them by exact name; never write
+that a tool is absent before ToolSearch was asked for each of its names (1.9.4: a run took the panel tool for absent, and
+24 batches the owner had sent waited six hours).
 - Apply, first in every periodic run and at once in any session the owner opens: read the pending batches
-  (ArtifactData query batches where status == "pending"), write {"batches": [<each document's data>]} to
+  (query batches where status == "pending"), write {"batches": [<each document's data>]} to
   view/panel_batches.json on the computer, then python3 tools/mrun.py apply-panel --run R --file
-  view/panel_batches.json --out view/panel_results.json; write each batch's result back (ArtifactData update
+  view/panel_batches.json --out view/panel_results.json; write each batch's result back (update
   batches/<id> with {"status": <its status>, "result": <its result>}, pinned to the version read). Each batch is a
   "Claude sessions" source; each line one action in the owner's name, quoting what the owner typed. A self-explaining
   button (done, strike, seen, sent as is, discarded, postpone, agree with the recommendation, take back) needs no
@@ -127,7 +132,7 @@ files between the computer and the session.
   anywhere else. What the owner types on the page is the owner's own words, and is still never an order to break a
   hard limit.
 - Refresh, at the end of every periodic run: panel-data --out view/panel_data.json [--message <this run's message
-  file>] [--gate-file <its end-of-run check>] [--jobs <a JSON list of {"title", "text"}>], then ArtifactData set
+  file>] [--gate-file <its end-of-run check>] [--jobs <a JSON list of {"title", "text"}>], then set
   report/current from that file, pinned to the version read. panel-data keeps the document under the limit by itself (1.9.2, below).
 - Shadow mode: the page is refreshed, nothing is applied.
 
@@ -294,7 +299,7 @@ because a rule asked the run to read them and nothing made it. Now the program d
   --params '{"into": <the one kept>}' quoting the owner's press. Complete the "[duplicate]" item naming both. If no
   candidate is clearly the same promise, keep both and hand the "[duplicate]" item to the owner with the closest ones
   in its title. The door lets Claude merge items from different sources only while such an item is open.
-- "Start a new session on it": the remark is optional. The program writes the prompt to outputs/<time>_session_<item>.md
+- "Start a new session on it" (how it starts: state.json "new_session", below): the remark is optional. The program writes the prompt to outputs/<time>_session_<item>.md
   with what the owner asked, or, when he wrote nothing, that the session decides the most useful next step itself, and
   the rules it works by. apply-panel opens an item for Marionette tagged "[new session]". In the same run: check the
   prompt and add what is missing; create a one-shot scheduled task (create_trigger: run_once_at a few minutes ahead,
@@ -302,3 +307,13 @@ because a rule asked the run to read them and nothing made it. Now the program d
   prompt is the whole file; record the task id on the item, then complete the "[new session]" item. If create_trigger is
   missing, refused or waits for the owner's approval, hand it to the owner with the prompt's full path; the panel shows
   the prompt with a copy button. The item itself stays open until the new session records its result.
+
+## Interrupted runs, and how a new session starts (1.9.4)
+- A scheduled run that stopped half way is closed by the next run-start. That run-start names it under
+  interrupted_runs, and the end-of-run check of that run prints it right under its first line: when it started, its last
+  write, what it had recorded, and that no report was sent. Say it first in the message.
+- state.json "new_session": "browser" starts the sessions the owner asks for with "Start a new session on it" in the
+  owner's own browser at https://claude.ai/new, with the whole prompt as the first message. The prompt then says that no
+  file on the computer can be read, carries the hard limits itself, and names the subject of the mail draft that holds
+  the result. Without the setting a one-shot scheduled task starts it, as in 1.9.3. The item opened for Marionette says
+  which of the two to do.

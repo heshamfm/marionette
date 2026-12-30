@@ -101,7 +101,7 @@ pre.msg{white-space:pre-wrap;background:var(--surface);border:1px solid var(--li
    applied by mrun.py apply-panel, results written back). The language, time zone and working days come from the data. */
 (() => {
   const DEFAULT_LANG = "en";
-  const PAGE_RELEASE = "1.9.3";   // 1.9.1: the page warns when the programs that wrote report/current are another release
+  const PAGE_RELEASE = "1.9.4";   // 1.9.1: the page warns when the programs that wrote report/current are another release
   const DRAFT_KEY = "marionette-panel-draft-v2";
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
